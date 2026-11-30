@@ -12,10 +12,11 @@ static const struct {
     uint32_t delta;
     uint32_t phase0;
 } k_cases[] = {
-    { "basic_1k",     42949673u, 0u          },
-    { "sync_1030",    44238163u, 0u          },
-    { "harm2_order4", 21474836u, 0u          },
-    { "clip_edge",    85899346u, 2654435769u },
+    { "basic_1k",     42949673u,   0u          },
+    { "sync_1030",    44238163u,   0u          },
+    { "harm2_order4", 21474836u,   0u          },
+    { "clip_edge",    85899346u,   2654435769u },
+    { "q31_edges",    1073741824u, 2147483648u },
 };
 
 static void check_against_vectors(void)
@@ -86,6 +87,21 @@ static void check_periodic(void)
     CHECK(!nco_is_periodic(42949673u, 128u));        /* 1 kHz: not periodic in 128 */
     CHECK(!nco_is_periodic(1u << 24, 128u));         /* half a cycle per buffer */
     CHECK(nco_is_periodic(1u << 24, 256u));
+
+    /* Zero-count fill leaves state untouched; DC (delta=0) and Nyquist (1<<31) step cleanly. */
+    nco_t z;
+    nco_init(&z, 0x100u, 0xABCD0000u);
+    nco_fill(&z, NULL, 0u);
+    CHECK_EQ_U32(z.phase, 0xABCD0000u);
+
+    nco_init(&z, 0u, 0x55555555u);
+    CHECK_EQ_U32(nco_next(&z), 0x55555555u);
+    CHECK_EQ_U32(nco_next(&z), 0x55555555u);
+
+    nco_init(&z, 1u << 31, 0u);
+    CHECK_EQ_U32(nco_next(&z), 0u);
+    CHECK_EQ_U32(nco_next(&z), 1u << 31);
+    CHECK_EQ_U32(nco_next(&z), 0u);
 }
 
 int main(void)

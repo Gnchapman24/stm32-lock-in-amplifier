@@ -22,6 +22,7 @@ typedef struct {
     uint32_t hfsr;      /* SCB->HFSR: FORCED = escalated from another fault */
     uint32_t bfar;      /* bus fault address, valid if CFSR.BFARVALID   */
     uint32_t mmfar;     /* memory-manage fault address, if MMARVALID    */
+    uint32_t checksum;  /* XOR check over all fields above              */
 } fault_record_t;
 
 /* Call first thing in main. Reads and clears the saved record, and the

@@ -39,8 +39,8 @@ class TestBoxcar:
     def test_q31_m1_is_identity(self):
         np.testing.assert_array_equal(demod.boxcar_q31([5, -7], 1), [5, -7])
 
-    @pytest.mark.parametrize("m", [0, 3, 12])
-    def test_rejects_non_power_of_two(self, m):
+    @pytest.mark.parametrize("m", [0, -2, 3, 12, 128, 1024, True])
+    def test_rejects_invalid_m(self, m):
         with pytest.raises(ValueError):
             demod.boxcar_q31([1, 2, 3], m)
 
@@ -49,6 +49,14 @@ class TestBoxcar:
         bq = demod.boxcar_q31(x, 64)
         bf = demod.boxcar_float(x.astype(float), 64)
         assert np.max(np.abs(bq - bf)) <= 0.5
+
+    @pytest.mark.parametrize("m,chunk", [(1, 64), (16, 64), (64, 64), (16, 17), (64, 13)])
+    def test_streaming_state_matches_one_shot(self, rng, m, chunk):
+        x = rng.integers(-(1 << 30), 1 << 30, 1000)
+        whole = demod.boxcar_q31(x, m)
+        st = demod.BoxcarState()
+        parts = [demod.boxcar_q31(x[i : i + chunk], m, st) for i in range(0, len(x), chunk)]
+        np.testing.assert_array_equal(np.concatenate(parts), whole)
 
 
 class TestAlpha:
@@ -134,3 +142,22 @@ class TestSync:
         sf = demod.sync_float(x.astype(float), p)
         assert np.max(np.abs(sq - sf)) <= 0.5
         assert len(sq) == len(demod.period_bounds(p)) - 1
+
+    @pytest.mark.parametrize("phase0", [0, 1, 0x9E3779B9, 0xFFFFFFF0])
+    @pytest.mark.parametrize("chunk", [1, 17, 64, 97])
+    def test_streaming_state_matches_one_shot(self, rng, phase0, chunk):
+        """Block streaming matches batch sync_q31 across all phase0 and block boundaries."""
+        # Include delta = 1 << 26 (exact 64-sample period: wraps land on block edges!)
+        for d in (nco.delta_for(1030.0, 100_000.0), 1 << 26):
+            p = nco.phases(d, 1024, phase0=phase0)
+            x = rng.integers(-(1 << 30), 1 << 30, 1024)
+            whole = demod.sync_q31(x, p)
+            st = demod.SyncState()
+            parts = [demod.sync_q31(x[i : i + chunk], p[i : i + chunk], st)
+                     for i in range(0, len(x), chunk)]
+            np.testing.assert_array_equal(np.concatenate(parts), whole)
+
+    def test_short_input_with_fewer_than_two_wraps_returns_empty(self):
+        p = nco.phases(nco.delta_for(10.0, 100_000.0), 500)  # < 1 period
+        assert len(demod.sync_q31(np.zeros(500, dtype=np.int64), p)) == 0
+        assert len(demod.sync_float(np.zeros(500), p)) == 0

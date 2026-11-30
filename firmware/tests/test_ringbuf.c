@@ -40,7 +40,7 @@ static void test_full_refuses_newest(void)
     CHECK(rb_free(&r) == 0u);
     CHECK(!rb_put(&r, 0xAAu));                      /* full: refused ... */
     CHECK(!rb_put(&r, 0xBBu));
-    CHECK(r.dropped == 2u);                         /* ... and counted */
+    CHECK(rb_dropped(&r) == 2u);                    /* ... and counted */
 
     uint8_t b = 0;
     CHECK(rb_get(&r, &b) && b == 0u);               /* oldest data intact */
@@ -77,10 +77,28 @@ static void test_index_wraparound(void)
     CHECK(rb_count(&r) == SIZE);
 }
 
+static void test_size_one_boundary(void)
+{
+    uint8_t store[1];
+    rb_t r;
+    rb_init(&r, store, 1u);
+
+    uint8_t b = 0u;
+    CHECK(rb_free(&r) == 1u);
+    CHECK(!rb_get(&r, &b));
+    CHECK(rb_put(&r, 0x42u));
+    CHECK(rb_count(&r) == 1u && rb_free(&r) == 0u);
+    CHECK(!rb_put(&r, 0x99u));
+    CHECK(rb_dropped(&r) == 1u);
+    CHECK(rb_get(&r, &b) && b == 0x42u);
+    CHECK(rb_count(&r) == 0u && rb_free(&r) == 1u);
+}
+
 int main(void)
 {
     test_fifo_order();
     test_full_refuses_newest();
     test_index_wraparound();
+    test_size_one_boundary();
     return TEST_SUMMARY();
 }

@@ -6,13 +6,12 @@
  */
 #include "telemetry.h"
 #include "serial_port.h"
+#include "parse.h"
 #include "stm32g4xx.h"          /* SystemCoreClock, for the cycles -> ns conversion */
 
 #include <stdarg.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include <errno.h>
 
 #define TLM_PROMPT            "> "
 #define TLM_MAX_ARGS          8
@@ -202,13 +201,7 @@ int tlm_event(const char *fmt, ...)
 
 bool tlm_parse_u32(const char *str, uint32_t *out)
 {
-    if (str == NULL || *str == '\0' || *str == '-') { return false; }
-    char *end;
-    errno = 0;
-    unsigned long v = strtoul(str, &end, 0);       /* base 0: decimal, 0x.., 0.. octal */
-    if (end == str || *end != '\0' || errno == ERANGE) { return false; }
-    *out = (uint32_t)v;
-    return true;
+    return parse_u32(str, out);
 }
 
 static bool name_eq(const char *a, const char *b)
@@ -306,7 +299,8 @@ static void cmd_stats(int argc, char **argv)
                (unsigned long)st.rx_ring_dropped, (unsigned long)st.tx_ring_dropped);
     tlm_printf("LPUART1 ISR: calls=%lu  longest=%lu cycles (%lu ns)\n",
                (unsigned long)st.isr_calls, (unsigned long)st.isr_max_cyc,
-               (unsigned long)(st.isr_max_cyc * 1000u / (SystemCoreClock / 1000000u)));
+               (unsigned long)((uint64_t)st.isr_max_cyc * 1000u
+                               / (SystemCoreClock / 1000000u)));
     tlm_printf("telemetry: dropped_msgs=%lu truncated=%lu status_skipped=%lu events_suppressed=%lu\n",
                (unsigned long)s.dropped_msgs, (unsigned long)s.truncated_msgs,
                (unsigned long)s.skipped_status, (unsigned long)s.suppressed_events);
