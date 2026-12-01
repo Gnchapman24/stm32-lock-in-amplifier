@@ -10,23 +10,31 @@
 #define SERIAL_KERNEL_HZ    HSI_HZ
 
 /* With FIFOEN = 1 the same bits change meaning (RM0440 section 37.7, LPUART
- * registers): RXNEIE becomes RXFNEIE, TXEIE becomes TXFNFIE, RXNE becomes RXFNE
- * ("RX FIFO not empty") and TXE becomes TXFNF ("TX FIFO not full"). */
-#define CR1_UE       USART_CR1_UE
-#define CR1_RE       USART_CR1_RE
-#define CR1_TE       USART_CR1_TE
-#define CR1_RXFNEIE  USART_CR1_RXNEIE_RXFNEIE
-#define CR1_TXFNFIE  USART_CR1_TXEIE_TXFNFIE
-#define CR1_FIFOEN   USART_CR1_FIFOEN
+ * registers): RXNEIE becomes RXFNEIE, RXNE becomes RXFNE ("RX FIFO not empty")
+ * and TXE becomes TXFNF ("TX FIFO not full"). TX interrupts use CR3.TXFTIE at
+ * the 7/8-empty threshold (TXFTCFG = 4: 7 free slots / 1 byte left in FIFO, D41),
+ * cutting TX interrupt rate ~7x during burst transfers while keeping the wire busy. */
+#define CR1_UE        USART_CR1_UE
+#define CR1_RE        USART_CR1_RE
+#define CR1_TE        USART_CR1_TE
+#define CR1_RXFNEIE   USART_CR1_RXNEIE_RXFNEIE
+#define CR1_FIFOEN    USART_CR1_FIFOEN
 
-#define ISR_PE       USART_ISR_PE
-#define ISR_FE       USART_ISR_FE
-#define ISR_NE       USART_ISR_NE
-#define ISR_ORE      USART_ISR_ORE
-#define ISR_RXFNE    USART_ISR_RXNE_RXFNE
-#define ISR_TC       USART_ISR_TC
-#define ISR_TXFNF    USART_ISR_TXE_TXFNF
-#define ISR_ERRORS   (ISR_PE | ISR_FE | ISR_NE | ISR_ORE)
+#define CR3_TXFTIE    USART_CR3_TXFTIE
+#define TXFTCFG_7_8   (4u << USART_CR3_TXFTCFG_Pos)   /* 7/8 free = 1 byte remaining */
+
+#define ISR_PE        USART_ISR_PE
+#define ISR_FE        USART_ISR_FE
+#define ISR_NE        USART_ISR_NE
+#define ISR_ORE       USART_ISR_ORE
+#define ISR_RXFNE     USART_ISR_RXNE_RXFNE
+#define ISR_TC        USART_ISR_TC
+#define ISR_TXFNF     USART_ISR_TXE_TXFNF
+#define ISR_ERRORS    (ISR_PE | ISR_FE | ISR_NE | ISR_ORE)
+
+#define BRR_MIN       0x300u
+#define BRR_MAX       0xFFFFFu
+#define HSI_SPINS     200000u
 
 /* The ISR moves at most this many bytes per direction per call: one FIFO's
  * worth. It bounds the ISR's length, which the DMA ISR's deadline relies on
@@ -57,7 +65,7 @@ void serial_init(uint32_t baud)
 
     /* Kernel clock: keep HSI16 running (also in Stop mode) and select it for LPUART1 */
     RCC->CR |= RCC_CR_HSION | RCC_CR_HSIKERON;
-    while ((RCC->CR & RCC_CR_HSIRDY) == 0u) { }
+    for (uint32_t n = HSI_SPINS; n != 0u && (RCC->CR & RCC_CR_HSIRDY) == 0u; n--) { }
     RCC->CCIPR = (RCC->CCIPR & ~RCC_CCIPR_LPUART1SEL_Msk) | RCC_CCIPR_LPUART1SEL_1;
 
     /* Peripheral clocks */
@@ -73,14 +81,18 @@ void serial_init(uint32_t baud)
                   | (2u << 4) | (2u << 6);
     GPIOA->PUPDR  = (GPIOA->PUPDR  & ~(3u << 6)) | (1u << 6);
 
-    /* LPUART1: 8N1, no prescaler. FIFOEN may only be written while UE = 0. */
+    /* LPUART1: 8N1, no prescaler. FIFOEN and TXFTCFG must be written while UE = 0. */
     LPUART1->CR1   = 0u;
     LPUART1->CR2   = 0u;
-    LPUART1->CR3   = 0u;                 /* FIFO thresholds unused: we interrupt on not-empty / not-full */
+    LPUART1->CR3   = TXFTCFG_7_8;        /* TX threshold: 7/8 empty (D41); RX uses RXFNEIE */
     LPUART1->PRESC = 0u;
     /* LPUART baud: BRR = 256 * fck / baud, valid range 0x300 .. 0xFFFFF.
      * 921600 baud from 16 MHz: BRR = 4444, actual 921692 baud, error 0.01 %. */
-    LPUART1->BRR   = (uint32_t)(((uint64_t)256u * SERIAL_KERNEL_HZ + baud / 2u) / baud);
+    if (baud == 0u) { baud = 115200u; }
+    uint64_t brr = ((uint64_t)256u * SERIAL_KERNEL_HZ + baud / 2u) / baud;
+    if (brr < BRR_MIN) { brr = BRR_MIN; }
+    if (brr > BRR_MAX) { brr = BRR_MAX; }
+    LPUART1->BRR   = (uint32_t)brr;
     LPUART1->ICR   = ISR_ERRORS;         /* clear any stale error flags */
 
     LPUART1->CR1 = CR1_FIFOEN;           /* FIFO mode first, still disabled */
@@ -110,11 +122,11 @@ size_t serial_rx_available(void)
 
 static inline void tx_irq_enable(void)
 {
-    /* The ISR also read-modify-writes CR1 (to clear TXFNFIE), so protect the RMW.
+    /* The ISR also read-modify-writes CR3 (to clear TXFTIE), so protect the RMW.
      * Save/restore PRIMASK rather than unconditionally re-enabling interrupts. */
     uint32_t primask = __get_PRIMASK();
     __disable_irq();
-    LPUART1->CR1 |= CR1_TXFNFIE;
+    LPUART1->CR3 |= CR3_TXFTIE;
     __set_PRIMASK(primask);
 }
 
@@ -150,8 +162,8 @@ void serial_get_stats(serial_stats_t *out)
 {
     out->rx_bytes        = c_rx_bytes;
     out->tx_bytes        = c_tx_bytes;
-    out->rx_ring_dropped = s_rx.dropped;
-    out->tx_ring_dropped = s_tx.dropped;
+    out->rx_ring_dropped = rb_dropped(&s_rx);
+    out->tx_ring_dropped = rb_dropped(&s_tx);
     out->uart_overrun    = c_ore;
     out->framing_err     = c_fe;
     out->noise_err       = c_ne;
@@ -212,12 +224,13 @@ static void lpuart1_service(void)
         isr = LPUART1->ISR;
     }
 
-    /* Transmit: top the FIFO up from the ring, or switch the interrupt off. */
-    if (LPUART1->CR1 & CR1_TXFNFIE) {
+    /* Transmit: top the FIFO up to full (8 bytes) from the ring, or switch
+     * TXFTIE off once the ring is drained. */
+    if (LPUART1->CR3 & CR3_TXFTIE) {
         for (unsigned n = FIFO_DEPTH; n != 0u && (isr & ISR_TXFNF); n--) {
             uint8_t b;
             if (!rb_get(&s_tx, &b)) {
-                LPUART1->CR1 &= ~CR1_TXFNFIE;
+                LPUART1->CR3 &= ~CR3_TXFTIE;
                 break;
             }
             LPUART1->TDR = b;

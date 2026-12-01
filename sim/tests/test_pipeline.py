@@ -22,6 +22,24 @@ class TestConfig:
         with pytest.raises(ValueError):
             pipeline.Config(f_ref=20_000, harmonic=3)
 
+    def test_rejects_harmonic_rounded_onto_nyquist(self):
+        """2 * 24999.999999 < 50000, but quantised delta rounds 2*f_actual onto fs/2."""
+        with pytest.raises(ValueError):
+            pipeline.Config(fs=100_000.0, f_ref=24_999.999999, harmonic=2)
+
+    @pytest.mark.parametrize("bad_k", [0, -1, True])
+    def test_rejects_bad_harmonic(self, bad_k):
+        with pytest.raises(ValueError):
+            pipeline.Config(harmonic=bad_k)
+
+    def test_rejects_m_above_block_cap(self):
+        with pytest.raises(ValueError):
+            pipeline.Config(m=128)
+
+    def test_rejects_sync_above_2khz(self):
+        with pytest.raises(ValueError):
+            pipeline.Config(f_ref=2_500.0, sync=True)
+
     def test_alpha_float_equals_quantised(self):
         cfg = pipeline.Config()
         assert cfg.alpha * 2**31 == cfg.alpha_q31
@@ -69,3 +87,20 @@ class TestTwoChannel:
         h = meas.ratio(r1.x[-10:], r1.y[-10:], r2.x[-10:], r2.y[-10:]).mean()
         assert abs(h) == pytest.approx(g, rel=1e-3)
         assert np.angle(h) == pytest.approx(dphi, abs=1e-3)
+
+
+class TestBlockStreaming:
+    @pytest.mark.parametrize("cfg", [
+        pipeline.Config(f_ref=1000.0, tau=0.002, order=2, m=16),
+        pipeline.Config(f_ref=1030.0, tau=0.005, order=3, sync=True),
+        pipeline.Config(f_ref=500.0, harmonic=2, tau=0.002, order=4, m=64, phase0=0x9E3779B9),
+        pipeline.Config(f_ref=25_000.0, tau=10.0, order=4, m=1, phase0=0x80000000),
+    ])
+    @pytest.mark.parametrize("block_size", [64, 17, 1])
+    def test_blocks_match_one_shot_bit_for_bit(self, cfg, block_size):
+        codes = _codes(cfg, 2048, [(0.4, cfg.f_actual, 0.3)], noise=0.1)
+        one_shot = pipeline.run_q31(codes, cfg)
+        streamed = pipeline.run_q31_blocks(codes, cfg, block_size=block_size)
+        for stage, expected in one_shot.stages.items():
+            np.testing.assert_array_equal(streamed.stages[stage], expected, err_msg=stage)
+        np.testing.assert_array_equal(streamed.t_out, one_shot.t_out)

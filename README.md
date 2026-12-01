@@ -58,17 +58,18 @@ excitation's own amplitude and phase cancelling out.
 ## Repository layout
 
 ```
-├── sim/        Python reference model (bit-exact Q31)
-├── firmware/   STM32G474 firmware (C, CMSIS + LL, CMake)
-├── host/       Python host: serial protocol, sweeps, logging, plots
-├── hardware/   analog front-end schematics and PCB
-├── tests/      host-side unit tests
-├── docs/       design decisions log
-└── results/    measured data, plots and write-up
+├── sim/        Python reference model (float + bit-exact Q31), tests, experiments, vectors
+├── firmware/   STM32G474 bare-metal firmware (C11, CMSIS + LL, CMake) + host C unit tests
+├── docs/       design decisions log and implementation roadmap
+├── results/    simulation plots, logic-analyzer captures, and measured data
+├── tools/      bring-up utilities (Arduino frequency counter)
+├── host/       (planned) Python host: serial protocol, sweeps, logging, plots
+└── hardware/   (planned) analog front-end schematics and PCB
 ```
 
-Why things are built the way they are: [docs/decisions.md](docs/decisions.md).
-Phase 0 simulation results: [results/phase0/SUMMARY.md](results/phase0/SUMMARY.md).
+- Why things are built the way they are: [docs/decisions.md](docs/decisions.md)
+- Current state and next implementation steps: [docs/roadmap.md](docs/roadmap.md)
+- Phase 0 simulation results: [results/phase0/SUMMARY.md](results/phase0/SUMMARY.md)
 
 ## Hardware
 
@@ -76,9 +77,23 @@ Phase 0 simulation results: [results/phase0/SUMMARY.md](results/phase0/SUMMARY.m
 - Instrumentation-amplifier front end, one per channel (breadboard, later a KiCad shield)
 - Validation demo: ratiometric optical absorbance with an LED and two photodiodes
 
-## Building
+## Building & Testing
 
-CMake + `arm-none-eabi-gcc`. Instructions will be added with the first firmware commit.
+**Firmware & host C unit tests** (requires CMake ≥ 3.25, Ninja, `arm-none-eabi-gcc` 14.2, and a native C compiler; see [firmware/README.md](firmware/README.md)):
+
+```sh
+cd firmware
+cmake --preset target && cmake --build --preset target
+cmake --preset host && cmake --build --preset host && ctest --preset host
+```
+
+**Python reference model** (requires Python ≥ 3.11; see [sim/README.md](sim/README.md)):
+
+```sh
+cd sim
+pip install -r requirements.txt
+pytest
+```
 
 ## License
 

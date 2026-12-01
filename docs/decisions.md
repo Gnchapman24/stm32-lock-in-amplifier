@@ -9,45 +9,49 @@ changes, add a new entry that supersedes the old one, and leave the old one in p
 
 | # | Decision | Status |
 |---|---|---|
-| [D1](#d1-stm32g474-on-a-nucleo-board) | STM32G474 on a NUCLEO-G474RE | Planned (Phase 1) |
-| [D2](#d2-nco-reference-instead-of-coherent-sampling) | NCO reference instead of coherent sampling | Implemented (model) |
+| [D1](#d1-stm32g474-on-a-nucleo-board) | STM32G474 on a NUCLEO-G474RE | Implemented (Nucleo) |
+| [D2](#d2-nco-reference-instead-of-coherent-sampling) | NCO reference instead of coherent sampling | Implemented (model + `src/lib/nco.h`) |
 | [D3](#d3-two-channels-sampled-simultaneously-ratio-measurements) | Two channels, sampled simultaneously; ratio measurements | Implemented (model) |
-| [D4](#d4-sample-rate-100-kss-per-channel) | Sample rate 100 kS/s per channel | Implemented (model) |
+| [D4](#d4-sample-rate-100-kss-per-channel) | Sample rate 100 kS/s per channel | Implemented (model + Nucleo TIM2) |
 | [D5](#d5-q31-fixed-point-for-the-whole-dsp-chain) | Q31 fixed point for the whole DSP chain | Implemented (model) |
-| [D6](#d6-round-half-up-multiply) | Round-half-up multiply | Implemented (model) |
+| [D6](#d6-round-half-up-multiply) | Round-half-up multiply | Implemented (model + `dac_map.h`) |
 | [D7](#d7-half-scale-headroom-from-the-adc-onwards) | Half-scale headroom from the ADC onwards | Implemented (model) |
-| [D8](#d8-power-of-two-boxcar-decimation-before-the-iir) | Power-of-two boxcar decimation before the IIR | Implemented (model) |
+| [D8](#d8-power-of-two-boxcar-decimation-before-the-iir) | Power-of-two boxcar decimation before the IIR | Superseded in range by [D40](#d40-cap-boxcar-decimation-at-m--64-bound-sync-filter-to-f_ref--2-khz); implemented (model) |
 | [D9](#d9-cascaded-single-pole-iir-with-64-bit-state) | Cascaded single-pole IIR with 64-bit state | Implemented (model) |
 | [D10](#d10-filter-coefficient-computed-on-the-host) | Filter coefficient computed on the host | Implemented (model) |
-| [D11](#d11-optional-sync-filter) | Optional sync filter | Implemented (model) |
-| [D12](#d12-cordic-is-checked-with-a-tolerance-everything-else-bit-exactly) | CORDIC is checked with a tolerance, everything else bit-exactly | Implemented (model) |
-| [D13](#d13-bit-exact-reference-model-as-the-verification-strategy) | Bit-exact reference model as the verification strategy | Implemented (model + CI) |
-| [D14](#d14-physical-units-only-at-the-output) | Physical units only at the output | Implemented (model) |
+| [D11](#d11-optional-sync-filter) | Optional sync filter | Refined by [D40](#d40-cap-boxcar-decimation-at-m--64-bound-sync-filter-to-f_ref--2-khz); implemented (model) |
+| [D12](#d12-cordic-is-checked-with-a-tolerance-everything-else-bit-exactly) | CORDIC is checked with a tolerance, everything else bit-exactly | Refined by [D42](#d42-cordic-dedicated-to-the-dma-isr-main-loop-output-uses-m4f-float-and-integer-scaled-formatting); implemented (model) |
+| [D13](#d13-bit-exact-reference-model-as-the-verification-strategy) | Bit-exact reference model as the verification strategy | Implemented (model + C tests + CI) |
+| [D14](#d14-physical-units-only-at-the-output) | Physical units only at the output | Refined by [D42](#d42-cordic-dedicated-to-the-dma-isr-main-loop-output-uses-m4f-float-and-integer-scaled-formatting); implemented (model) |
 | [D15](#d15-differential-ac-coupled-instrumentation-amplifier-front-end) | Differential, AC-coupled instrumentation-amplifier front end | Planned (Phase 3) |
-| [D16](#d16-firmware-structure-dsp-in-the-dma-interrupt-machine-on-tether-main-loop) | DSP in the DMA interrupt, Machine-on-Tether main loop | Planned (Phase 1–2) |
-| [D17](#d17-cmsis--ll-not-hal-cmake--arm-none-eabi-gcc) | CMSIS + LL (not HAL); CMake + arm-none-eabi-gcc | Planned (Phase 1) |
-| [D18](#d18-host-link-lpuart1-at-921600-baud-through-the-st-link) | Host link: LPUART1 at 921600 baud through the ST-LINK | Planned (Phase 1) |
+| [D16](#d16-firmware-structure-dsp-in-the-dma-interrupt-machine-on-tether-main-loop) | DSP in the DMA interrupt, Machine-on-Tether main loop | Implemented in part (`mot.c` loop live; DMA ISR in Stage C / Phase 2) |
+| [D17](#d17-cmsis--ll-not-hal-cmake--arm-none-eabi-gcc) | CMSIS + LL (not HAL); CMake + arm-none-eabi-gcc | Implemented (firmware + CI) |
+| [D18](#d18-host-link-lpuart1-at-921600-baud-through-the-st-link) | Host link: LPUART1 at 921600 baud through the ST-LINK | Implemented (Nucleo) |
 | [D19](#d19-system-clock-hsi-for-bring-up-then-hse-170-mhz-via-pll-in-boost-mode) | System clock: HSI for bring-up, then HSE; 170 MHz via PLL in boost mode | Implemented (Nucleo; HSE default since 2026-11-25) |
-| [D20](#d20-adc-clock-hclk4--425-mhz-synchronous-with-a-sampling-time-cap) | ADC clock: HCLK/4 = 42.5 MHz, synchronous, with a sampling-time cap | Planned (Phase 1) |
-| [D21](#d21-block-size-b--64) | Block size B = 64 | Planned (Phase 1) |
-| [D22](#d22-uart-interrupt-above-the-dsp-and-fifo-enabled) | UART interrupt above the DSP; FIFO enabled | Planned (Phase 1) |
-| [D23](#d23-missed-deadline-detection-three-independent-checks) | Missed-deadline detection: three independent checks | Planned (Phase 1) |
-| [D24](#d24-raw-data-by-burst-capture-in-checksummed-binary-frames-text-commands) | Raw data by burst capture in checksummed binary frames; text commands | Planned (Phase 1) |
-| [D25](#d25-nco-and-dac-refill-in-the-adc-dma-isr) | NCO and DAC refill in the ADC DMA ISR | Planned (Phase 1) |
-| [D26](#d26-pin-assignment-adc-inputs-on-pa0-and-pa1-dac-on-pa4) | Pin assignment: ADC inputs on PA0 and PA1, DAC on PA4 | Planned (Phase 1) |
-| [D27](#d27-tim2-is-the-sample-clock-with-the-trigger-visible-on-pb10) | TIM2 is the sample clock, with the trigger visible on PB10 | Implemented (Nucleo, PB10 counted; ADC/DAC trigger not wired yet) |
-| [D28](#d28-debug-pins-pa9-for-isr-busy-pa10-spare) | Debug pins: PA9 for ISR busy, PA10 spare | Planned (Phase 1) |
-| [D29](#d29-adc-sampling-time-925-cycles) | ADC sampling time 92.5 cycles | Planned (Phase 1) |
-| [D30](#d30-dac-buffered-hfsel-set-cordic-sine-defined-code-mapping) | DAC: buffered, HFSEL set, CORDIC sine, defined code mapping | Planned (Phase 1) |
-| [D31](#d31-dma-dmamux-and-interrupt-priorities) | DMA, DMAMUX and interrupt priorities | Planned (Phase 1) |
-| [D32](#d32-vendored-cmsis-and-ll-our-own-linker-script) | Vendored CMSIS and LL; our own linker script | Planned (Phase 1) |
-| [D33](#d33-machine-on-tether-as-a-small-c-dispatcher) | Machine-on-Tether as a small C dispatcher | Planned (Phase 1) |
-| [D34](#d34-human-console-with-a-host-mode) | Human console with a host mode | Planned (Phase 1) |
-| [D35](#d35-binary-frame-encoding-little-endian-raw-words-crc-32) | Binary frame encoding: little-endian, raw words, CRC-32 | Planned (Phase 1) |
-| [D36](#d36-flashing-with-stm32_programmer_cli-from-cmake) | Flashing with STM32_Programmer_CLI from CMake | Planned (Phase 1) |
-| [D37](#d37-repo-layout-host-side-c-tests-and-firmware-ci) | Repo layout, host-side C tests and firmware CI | Planned (Phase 1) |
-| [D38](#d38-timing-measured-with-the-dwt-counter-and-a-logic-analyzer) | Timing measured with the DWT counter and a logic analyzer | Planned (Phase 1) |
-| [D39](#d39-loopback-drives-both-channels) | Loopback drives both channels | Planned (Phase 1) |
+| [D20](#d20-adc-clock-hclk4--425-mhz-synchronous-with-a-sampling-time-cap) | ADC clock: HCLK/4 = 42.5 MHz, synchronous, with a sampling-time cap | Planned (Phase 1 Stage C) |
+| [D21](#d21-block-size-b--64) | Block size B = 64 | Implemented (streaming model); firmware DMA in Stage B/C |
+| [D22](#d22-uart-interrupt-above-the-dsp-and-fifo-enabled) | UART interrupt above the DSP; FIFO enabled | Refined by [D41](#d41-lpuart1-tx-uses-fifo-threshold-interrupt-txftie-at-78-empty); implemented (Nucleo) |
+| [D23](#d23-missed-deadline-detection-three-independent-checks) | Missed-deadline detection: three independent checks | Planned (Phase 1 Stage C) |
+| [D24](#d24-raw-data-by-burst-capture-in-checksummed-binary-frames-text-commands) | Raw data by burst capture in checksummed binary frames; text commands | Planned (Phase 1 Stage C) |
+| [D25](#d25-nco-and-dac-refill-in-the-adc-dma-isr) | NCO and DAC refill in the ADC DMA ISR | Planned (Phase 1 Stage B4/C) |
+| [D26](#d26-pin-assignment-adc-inputs-on-pa0-and-pa1-dac-on-pa4) | Pin assignment: ADC inputs on PA0 and PA1, DAC on PA4 | Planned (Phase 1 Stage B/C; reserved pins documented in `board.h`) |
+| [D27](#d27-tim2-is-the-sample-clock-with-the-trigger-visible-on-pb10) | TIM2 is the sample clock, with the trigger visible on PB10 | Refined by [D43](#d43-adc-trigger-offset-5-us-via-tim2_ch2-16-bit-dac-dma-buffer-and-explicit-nco-lead); implemented (Nucleo TIM2; ADC/DAC wiring in Stage B/C) |
+| [D28](#d28-debug-pins-pa9-for-isr-busy-pa10-spare) | Debug pins: PA9 for ISR busy, PA10 spare | Implemented (`gpio.c`; ISR toggle in Stage C) |
+| [D29](#d29-adc-sampling-time-925-cycles) | ADC sampling time 92.5 cycles | Planned (Phase 1 Stage C) |
+| [D30](#d30-dac-buffered-hfsel-set-cordic-sine-defined-code-mapping) | DAC: buffered, HFSEL set, CORDIC sine, defined code mapping | Implemented in part (model + `dac_map.h`; CORDIC/DAC hardware in Stage B3/B4) |
+| [D31](#d31-dma-dmamux-and-interrupt-priorities) | DMA, DMAMUX and interrupt priorities | Refined by [D43](#d43-adc-trigger-offset-5-us-via-tim2_ch2-16-bit-dac-dma-buffer-and-explicit-nco-lead); priorities in `board.h`, DMA in Stage B4/C |
+| [D32](#d32-vendored-cmsis-and-ll-our-own-linker-script) | Vendored CMSIS and LL; our own linker script | Implemented (firmware) |
+| [D33](#d33-machine-on-tether-as-a-small-c-dispatcher) | Machine-on-Tether as a small C dispatcher | Implemented (Nucleo) |
+| [D34](#d34-human-console-with-a-host-mode) | Human console with a host mode | Implemented (Nucleo) |
+| [D35](#d35-binary-frame-encoding-little-endian-raw-words-crc-32) | Binary frame encoding: little-endian, raw words, CRC-32 | Implemented in part (`src/lib/crc32.c`; frame encoder in Stage C) |
+| [D36](#d36-flashing-with-stm32_programmer_cli-from-cmake) | Flashing with STM32_Programmer_CLI from CMake | Implemented (`firmware/CMakeLists.txt`) |
+| [D37](#d37-repo-layout-host-side-c-tests-and-firmware-ci) | Repo layout, host-side C tests and firmware CI | Implemented (firmware + CI) |
+| [D38](#d38-timing-measured-with-the-dwt-counter-and-a-logic-analyzer) | Timing measured with the DWT counter and a logic analyzer | Implemented in part (`cycles()` + LPUART/MoT stats + PB10 capture; DMA ISR timing in Stage C) |
+| [D39](#d39-loopback-drives-both-channels) | Loopback drives both channels | Planned (Phase 1 Stage C) |
+| [D40](#d40-cap-boxcar-decimation-at-m--64-bound-sync-filter-to-f_ref--2-khz) | Cap boxcar decimation at M ≤ 64; bound sync filter to f_ref ≤ 2 kHz | Implemented (model + `Q31-RULES.md`) |
+| [D41](#d41-lpuart1-tx-uses-fifo-threshold-interrupt-txftie-at-78-empty) | LPUART1 TX uses FIFO threshold interrupt (`TXFTIE` at 7/8 empty) | Implemented (`serial_port.c`) |
+| [D42](#d42-cordic-dedicated-to-the-dma-isr-main-loop-output-uses-m4f-float-and-integer-scaled-formatting) | CORDIC dedicated to the DMA ISR; main-loop output uses M4F float and integer-scaled formatting | Planned (Phase 1 Stage B3 / Phase 2) |
+| [D43](#d43-adc-trigger-offset-5-us-via-tim2_ch2-16-bit-dac-dma-buffer-and-explicit-nco-lead) | ADC trigger offset +5 µs via `TIM2_CH2`; 16-bit DAC DMA buffer; explicit NCO lead | Implemented in part (`sample_clock.c`; ADC/DAC DMA in Stage B4/C) |
 
 ---
 
@@ -404,6 +408,8 @@ All three counters have one writer (the ISR) and one reader (the main loop), so 
 
 **Cost:** The ISR does a little more work, but it is already bounded by the deadline in D23.
 
+**Bring-up note (Phase 1, step B4, decided 2026-11-25):** The DAC is brought up before the ADC ISR exists. In B4, `dac_buf[2B]` is filled once, before TIM2 starts, and circular DMA replays it with no ISR and no refill. This only works if the buffer holds a whole number of cycles: 2B = 128 samples, so f = k · f_s/128 = k × 781.25 Hz and Δ = k · 2²⁵ exactly (1 ≤ k ≤ 63, since k = 64 is Nyquist), which brings the phase back to its start after 128 steps. This decision applies unchanged from Stage C, when the refill moves into the ADC ISR and any Δ becomes possible.
+
 ---
 
 ## D26. Pin assignment: ADC inputs on PA0 and PA1, DAC on PA4
@@ -452,7 +458,7 @@ All three counters have one writer (the ISR) and one reader (the main loop), so 
 - **PA9** (Arduino D8) is high while the DMA ISR runs. Its duty cycle is the CPU load.
 - **PA10** (Arduino D2) is a spare marker (for example capture armed, or one main-loop pass).
 - Both are push-pull, high speed, and written with `BSRR`, a single atomic store.
-- `PWR_CR3.UCPD1_DBDIS = 1` at boot.
+- `PWR_CR3.UCPD_DBDIS = 1` at boot.
 
 **Why:**
 - Both pins are free on the Nucleo and sit on the Arduino header next to the D6 sample clock (D27).
@@ -518,7 +524,7 @@ All three counters have one writer (the ISR) and one reader (the main loop), so 
 - `firmware/third_party/` holds a pinned minimal subset of:
   - ST `cmsis-device-g4` (Apache-2.0): device header, `system_stm32g4xx.c`, GCC startup file
   - Arm CMSIS core headers (Apache-2.0)
-  - ST `stm32g4xx-hal-driver` (BSD-3-Clause), LL headers and sources only
+  - ST `stm32g4xx-hal-driver` (BSD-3-Clause), LL headers only
 - Each upstream licence file is kept, and a README records the upstream tags.
 - The linker script is our own (about 60 lines): 512 KB flash, 128 KB RAM at 0x20000000.
 - `SystemInit` from ST is kept (it enables the FPU and sets VTOR). Clock setup is ours (D19).
@@ -617,3 +623,55 @@ message that still doesn't fit is dropped and counted. If a host-mode reply lost
 - The two channels' gain and offset can also be compared, a preview of the Phase 4 through-calibration.
 
 **Cost:** One extra jumper wire.
+
+---
+
+## D40. Cap boxcar decimation at M ≤ 64; bound sync filter to f_ref ≤ 2 kHz
+
+**Decision** (supersedes the upper range of D8, refines D11 and D21):
+- The boxcar decimation factor M is restricted to powers of two in **1 ≤ M ≤ 64** (`k = 0…6`).
+- The sync filter (`sync = true`, D11) is restricted to **f_actual ≤ f_s / 50** (2 kHz at 100 kS/s, i.e. ≥ 50 samples per reference period).
+
+**Why:**
+- Near the k-th boxcar null `f = k·(f_s/M) + Δf` with `|Δf|` inside the narrow IIR passband, a single boxcar's attenuation is `|Δf| / f` (−20 dB/dec, i.e. **6 dB/oct**). Allowing large M (such as `M = 4096`, `f_dec = 24 Hz`) aliases narrowband interferers and 2f products near multiples of `f_s/M` directly into the IIR passband with only 6 dB/oct rejection, defeating an order-4 (24 dB/oct) filter setting.
+- Because the IIR uses a 64-bit Q62 state (D9), large M is no longer needed to shrink a fixed-point dead band. At `M = 64` the IIR runs once per 640 µs DMA block (~15–20 cycles out of 108,800, < 0.02% CPU), so larger M saves effectively zero CPU.
+- With `B = 64` (D21) and `M ≤ 64`, every DMA half-buffer contains an exact integer `64 / M` boxcar blocks with no cross-ISR partial-sum carry in normal operation.
+- Above ~2 kHz (< 50 samples/period), non-integer period rounding (±1 sample) in the sync filter creates beat ripple larger than what the IIR already removes while multiplying 64-bit divisions per ISR.
+
+## D41. LPUART1 TX uses FIFO threshold interrupt (`TXFTIE` at 7/8 empty)
+
+**Decision** (refines D22):
+- RX keeps `RXFNEIE` ("RX FIFO not empty"), because LPUART1 has no receiver timeout.
+- TX switches from `CR1.TXFNFIE` ("TX FIFO not full") to **`CR3.TXFTIE` with `TXFTCFG = 7/8` empty** (7 free slots, 1 byte still waiting in the 8-byte FIFO plus 1 byte shifting out). When the interrupt fires, the ISR tops the FIFO all the way up to 8 bytes (`ISR.TXFNF`), or clears `CR3.TXFTIE` once the TX ring is empty.
+
+**Why:**
+- `TXFNFIE` re-asserts as soon as 1 byte leaves an 8-byte FIFO, interrupting the CPU every 10.85 µs (92,160 IRQs/s during a 32 KB capture frame) to move 1 byte per call.
+- With the 7/8-empty threshold, the ISR moves 7 bytes per call (~13,165 IRQs/s), cutting pre-emptions of the DMA DSP ISR by ~7× while keeping ~21.7 µs of hardware cushion so the wire never idles mid-frame.
+
+## D42. CORDIC dedicated to the DMA ISR; main-loop output uses M4F float and integer-scaled formatting
+
+**Decision** (refines D12, D14, D25, D30):
+- The STM32G4 hardware **CORDIC** coprocessor is owned **exclusively by the DMA ISR** (configured once at startup for `SIN`/`COS` in q1.31). The main loop never touches `CORDIC->CSR`, `WDATA`, or `RDATA`.
+- In the main loop (`meas`), `R = hypot(X, Y)`, `θ = atan2(Y, X)`, Volts RMS, complex ratios `Z₂/Z₁`, and through-calibration run in floating point on the **Cortex-M4F**.
+- Text output on the console formats scaled integers (`%ld.%06lu`) or a small stack-only formatter rather than linking `-u _printf_float` from `newlib-nano`.
+
+**Why:**
+- CORDIC is a stateful peripheral (`CORDIC->CSR` function/arg count plus multi-word `WDATA`/`RDATA` sequences). Sharing it between the main loop (`MODULUS`/`PHASE`) and a pre-empting DMA ISR (`SINE`/`COSINE`) would corrupt both unless interrupts were masked across main-loop calculations.
+- The main loop computes output quantities at 10–100 Hz where M4F `float`/`double` costs microseconds and needs no locking.
+- `newlib-nano` omits `%f` by default, and `-u _printf_float` adds ~10 KB of flash and calls `_malloc_r` inside `_dtoa_r`.
+
+## D43. ADC trigger offset +5 µs via `TIM2_CH2`; 16-bit DAC DMA buffer; explicit NCO lead
+
+**Decision** (refines D27, D25, D31, D35):
+- **Trigger phasing (`TIM2`, 10 µs period, `ARR = 1699`):**
+  - `TIM2_TRGO` (`MMS = 010`, counter wrap `1699 → 0` at `t = 0`) triggers **`DAC1_CH1`** (`LL_DAC_TRIG_EXT_TIM2_TRGO`).
+  - `TIM2_CH2` in **PWM mode 2** (`CCR2 = 850`, rising edge at `t = +5.00 µs`) triggers **`ADC1` + `ADC2`** (`LL_ADC_REG_TRIG_EXT_TIM2_CH2`, rising edge).
+  - `TIM2_CH3` on **PB10** also runs **PWM mode 2** (`CCR3 = 850`): PB10 idles low when stopped, its **rising edge** marks every ADC sample instant (`+5.00 µs`), and its **falling edge** marks every DAC `TRGO` instant (`0 / 10.00 µs`).
+  - `sample_clock_init()` issues `UG` while `MMS = 0` so boot never emits a spurious `TRGO`. `sample_clock_start()` issues `UG` (resetting `CNT = 0` and firing DAC `TRGO` #0) and enables `CEN` (+5 µs later, `CH2` rises for ADC sample #0).
+- **DAC DMA width:** `dac_buf[2B]` is `uint16_t` (matching `dac_map.h`), transferred with **`MSIZE = 16-bit`, `PSIZE = 32-bit`** into `DAC1->DHR12R1`.
+- **NCO phase alignment:** Because `adc_buf` half-buffer processing in the ISR demodulates samples just captured while refilling `dac_buf` two half-buffers (`2B = 128` samples) ahead, the ISR tracks the ADC demodulation phase directly and derives the DAC refill phase at `phase_adc + 2B·Δ` (accounting for the initial preload of `dac_buf[0..2B-1]` before `sample_clock_start()`).
+
+**Why:**
+- Triggering DAC and ADC on the same edge makes the 2.18 µs ADC sample-and-hold aperture (`D29`) overlap the buffered DAC's switching glitch and settling window (`t_SETTLING ≤ 1.7–2.0 µs`, DS12288 Table 72). Waiting 5.00 µs gives ~3× settling margin and still finishes the 2.47 µs ADC conversion at 7.47 µs, 2.53 µs before the next DAC step.
+- Because DAC DMA #63 fires at 630 µs and ADC DMA `HT` #63 fires at 637.5 µs, `dac_buf[0..63]` has already been read by hardware before the ADC ISR begins refilling it.
+- Matching `uint16_t dac_buf[2B]` to `MSIZE = 16-bit` halves buffer RAM and prevents a 32-bit DMA over-read bug.

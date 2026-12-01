@@ -27,7 +27,7 @@ Notation: a *Q31* value is an `int32_t` read as `value / 2^31`, range [−1, 1).
 | ADC → Q31 | Q31 in int32 | [−0.5, 0.5 − 2⁻¹²] | `(code − 2048) << 19`; 12-bit code can't exceed ±2¹¹ |
 | NCO sin/cos | Q31 | [−1, 1), +1 → Q31_MAX | ideal value rounded, saturated |
 | Mixer output | Q31 | [−0.5, 0.5] | \|x\| ≤ 0.5, \|ref\| < 1 |
-| Decimator output | Q31 | [−0.5, 0.5] | an average can't exceed its inputs; int64 sum of ≤ 2¹⁶ terms < 2⁴⁷ |
+| Decimator output | Q31 | [−0.5, 0.5] | an average can't exceed its inputs; int64 sum of ≤ 64 terms < 2³⁷ |
 | IIR state | int64, Q62 | \|s\| ≤ 2⁶¹ | stage output is a convex combination of its inputs → \|y\| ≤ 0.5 |
 | IIR output (X, Y) | Q31 | [−0.5, 0.5] | same |
 | R (CORDIC modulus) | Q31 | [0, 0.71] | √(0.5² + 0.5²) |
@@ -44,10 +44,15 @@ The model asserts these ranges at every stage (`q31.check_range` in `pipeline.ru
 
 ## 4. Decimation factor M
 
-- Power of two, 1 ≤ M ≤ 2¹⁶. Normalisation is `(sum + (1 << (k−1))) >> k`, k = log₂M:
-  exact, with no division.
-- M also sets the IIR rate and therefore α (section 5). Rule of thumb: pick M so the
-  IIR rate is ≥ ~10/τ. Larger M also shrinks the IIR dead band (E5).
+- Power of two, **1 ≤ M ≤ 64** (`k = log₂M ∈ {0…6}`, decision D40). Normalisation is
+  `(sum + (1 << (k−1))) >> k` (for `k > 0`; identity for `k = 0`): exact, with no division.
+- Why cap M at 64:
+  - Near `k·(f_s/M) ± Δf` (inside the IIR passband), a single boxcar only attenuates
+    narrowband interferers by `|Δf|/f` (6 dB/oct). Keeping `M ≤ 64` keeps `f_s/M ≥ 1562.5 Hz`
+    so narrowband alias zones stay high in frequency, while the 64-bit IIR state (section 6)
+    eliminates the fixed-point dead band without needing large M.
+  - With DMA half-buffer `B = 64` (D21), every ISR call processes an exact integer `64 / M`
+    decimated samples with zero cross-block partial-sum carry in normal operation.
 
 ## 5. α
 
@@ -73,22 +78,35 @@ down, so there is no dead band. The output converges to within 0.5 LSB of a cons
 input. With a naive 32-bit state, `y += mul(α, x − y)` stalls up to `2³⁰/α` LSB short
 of the input (E5: exactly 1 ADC LSB for α = 2⁻²⁰).
 
-## 7. Sync-filter normalisation
+## 7. Sync-filter normalisation and streaming state
 
-- A period starts where the NCO phase wraps (`phase[n] < phase[n−1]`). Only complete
-  periods are output; a partial first period is discarded.
+- Operating range: `f_actual ≤ f_s / 50` (≤ 2 kHz at 100 kS/s, ≥ 50 samples/period, D40).
+- A period starts where the NCO phase wraps (`phase[n] < phase[n−1]` for `n ≥ 1`). Only
+  complete periods are output; samples before the first wrap are discarded.
+- **Exact streaming state machine** (guarantees block-by-block processing with `B = 64`
+  matches batch `sync_q31` bit-for-bit, including when `phase0 = 0`):
+  - Initial state: `have_prev = false`, `armed = false`, `sum = 0` (`int64_t`), `count = 0` (`uint32_t`).
+  - Sample 0 (`!have_prev`): set `prev_phase = phase[0]`, `have_prev = true`; emit nothing.
+  - Sample `n ≥ 1`: `wrapped = (phase[n] < prev_phase); prev_phase = phase[n];`
+    - If `wrapped`: if `armed`, output `div_round(sum, count)`; then set `armed = true`,
+      `sum = x[n]`, `count = 1`.
+    - Else if `armed`: `sum += x[n]`, `count++`.
 - Average = `div_round(sum, count)`, int64 sum, rounded to nearest with halves away
   from zero, written so C's truncating `/` gives the same answer:
   `sum >= 0 ? (sum + count/2) / count : -((-sum + count/2) / count)`.
 - One 64-bit division per reference period (not per sample).
 - The IIR after the sync filter runs once per period with T = 1/f_actual.
 
-## 8. CORDIC handling (option B)
+## 8. CORDIC handling (option B, refined by D42)
 
 - ST does not document the CORDIC's exact internal rounding, so it cannot be
   emulated bit-exactly. The model uses **ideal values rounded to nearest**:
   sin/cos = `round(sin(2π·phase/2³²)·2³¹)` (saturating), R = `floor(√(x²+y²))`
   (exact integer sqrt), θ = `round(atan2(y,x)/π · 2³¹)`.
+- **Hardware ownership (D42):** on the MCU, the hardware CORDIC peripheral is
+  used **exclusively inside the DMA ISR** for `sin`/`cos` so no state/register
+  contention can occur with the main loop; `R` and `θ` in the main loop run in
+  floating point on the Cortex-M4F.
 - **Host-side C tests** read `sin.bin`/`cos.bin` from the vectors and feed them to
   the mixer, so everything *after* the NCO is checked bit-exactly. The NCO phase
   (`phase.bin`) is integer and must match exactly.
@@ -101,3 +119,10 @@ of the input (E5: exactly 1 ADC LSB for α = 2⁻²⁰).
 little-endian int32 `.bin` per stage (`adc, phase, sin, cos, x_in, mix_i, mix_q,
 dec_i, dec_q, x, y`). `phase` is the uint32 bit pattern. The output is
 deterministic: any diff in git means the model changed.
+
+A case whose `config.json` has a `"kind"` key isn't a pipeline run:
+
+- `"kind": "dac_map"` (D30): `sin.bin` is the input (an NCO sine sweep followed by
+  edge values), and `dac.bin` holds the 12-bit codes
+  `2048 + ((sin · amp + 2³⁰) >> 31)`, which round half up like section 1.
+  `firmware/tests/test_dac_map.c` checks the C mapping against it.
