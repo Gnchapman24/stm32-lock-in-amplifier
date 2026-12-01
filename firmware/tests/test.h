@@ -12,11 +12,12 @@
 #ifndef TEST_H
 #define TEST_H
 
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
 
-static int g_test_checks;
-static int g_test_failures;
+extern int g_test_checks;
+extern int g_test_failures;
 
 #define CHECK(cond)                                                          \
     do {                                                                     \
@@ -48,6 +49,28 @@ static int g_test_failures;
             g_test_failures++;                                               \
             fprintf(stderr, "%s:%d: %s == %ld, expected %ld\n",              \
                     __FILE__, __LINE__, #actual, (long)a_, (long)e_);        \
+        }                                                                    \
+    } while (0)
+
+#define CHECK_EQ_U64(actual, expected)                                       \
+    do {                                                                     \
+        uint64_t a_ = (uint64_t)(actual), e_ = (uint64_t)(expected);         \
+        g_test_checks++;                                                     \
+        if (a_ != e_) {                                                      \
+            g_test_failures++;                                               \
+            fprintf(stderr, "%s:%d: %s == 0x%016" PRIX64 ", expected 0x%016" PRIX64 "\n", \
+                    __FILE__, __LINE__, #actual, a_, e_);                    \
+        }                                                                    \
+    } while (0)
+
+#define CHECK_EQ_I64(actual, expected)                                       \
+    do {                                                                     \
+        int64_t a_ = (int64_t)(actual), e_ = (int64_t)(expected);            \
+        g_test_checks++;                                                     \
+        if (a_ != e_) {                                                      \
+            g_test_failures++;                                               \
+            fprintf(stderr, "%s:%d: %s == %" PRId64 ", expected %" PRId64 "\n", \
+                    __FILE__, __LINE__, #actual, a_, e_);                    \
         }                                                                    \
     } while (0)
 

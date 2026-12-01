@@ -20,7 +20,10 @@ import pytest
 
 from lockin import signals, q31
 
-MODULES = ["q31", "signals", "nco", "demod", "meas", "pipeline", "vectors"]
+MODULES = ["q31", "signals", "nco", "dac", "demod", "meas", "pipeline", "vectors"]
+EXPERIMENTS = ["common", "e1_enbw", "e2_settling", "e3_processing_gain",
+               "e4_sync_filter", "e5_dead_band", "e6_q31_error",
+               "e7_clipping", "e8_bode", "export_vectors"]
 
 
 # ---------------------------------------------------------------- fixtures --
@@ -36,6 +39,12 @@ def rng():
 @pytest.mark.parametrize("name", MODULES)
 def test_imports(name):
     importlib.import_module(f"lockin.{name}")
+
+
+@pytest.mark.parametrize("name", EXPERIMENTS)
+def test_experiment_imports(name):
+    """Ensure all experiment scripts stay importable as lockin evolves."""
+    importlib.import_module(f"experiments.{name}")
 
 
 # ================================================================ signals ===
@@ -221,6 +230,13 @@ class TestRcLowpass:
         y = signals.rc_lowpass(np.full(1000, 1.65), self.FS, 1e3, 1e-6)
         np.testing.assert_allclose(y, 1.65, rtol=1e-12)
 
+    def test_empty_and_invalid_params(self):
+        assert len(signals.rc_lowpass([], self.FS, 1e3, 1e-6)) == 0
+        with pytest.raises(ValueError):
+            signals.rc_lowpass([1.0], 0.0, 1e3, 1e-6)
+        with pytest.raises(ValueError):
+            signals.rc_lowpass([1.0], self.FS, 0.0, 1e-6)
+
 
 class TestAcCoupling:
     FS = 100_000.0
@@ -237,6 +253,11 @@ class TestAcCoupling:
             TestRcLowpass(), 1000.0, lambda v: signals.ac_coupling(v, self.FS, 1.0))
         assert abs(h) == pytest.approx(1.0, rel=1e-3)
         assert np.angle(h) == pytest.approx(np.arctan(1.0 / 1000.0), abs=2e-4)
+
+    @pytest.mark.parametrize("bad_fc", [0.0, -1.0, 50_000.0, 60_000.0])
+    def test_rejects_bad_corner(self, bad_fc):
+        with pytest.raises(ValueError):
+            signals.ac_coupling([1.0, 2.0], self.FS, bad_fc)
 
 
 # ==================================================================== q31 ===

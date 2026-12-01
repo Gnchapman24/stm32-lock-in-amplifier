@@ -149,9 +149,10 @@ static void cmd_sample(int argc, char **argv)
     tlm_printf("sample clock %s: f_s=%lu Hz (design %lu Hz; check PB10 with a frequency counter)\n",
                sample_clock_running() ? "running" : "stopped",
                (unsigned long)sample_clock_expected_hz(), (unsigned long)FS_HZ);
-    tlm_printf("TIM2 PSC=%lu ARR=%lu CCR3=%lu CR1=0x%04lX\n",
+    tlm_printf("TIM2 PSC=%lu ARR=%lu CCR2=%lu CCR3=%lu CR1=0x%04lX\n",
                (unsigned long)SAMPLE_TIM->PSC, (unsigned long)SAMPLE_TIM->ARR,
-               (unsigned long)SAMPLE_TIM->CCR3, (unsigned long)SAMPLE_TIM->CR1);
+               (unsigned long)SAMPLE_TIM->CCR2, (unsigned long)SAMPLE_TIM->CCR3,
+               (unsigned long)SAMPLE_TIM->CR1);
 }
 
 static const tlm_cmd_t k_app_cmds[] = {

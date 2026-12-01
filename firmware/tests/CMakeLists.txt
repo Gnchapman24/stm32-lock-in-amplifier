@@ -8,10 +8,10 @@
 set(VECTOR_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../sim/vectors)
 cmake_path(NORMAL_PATH VECTOR_DIR)
 
-foreach(t ringbuf crc32 nco dac_map)
-    add_executable(test_${t} test_${t}.c)
+foreach(t ringbuf crc32 nco dac_map parse)
+    add_executable(test_${t} test_${t}.c test_state.c)
     target_link_libraries(test_${t} PRIVATE lockin_lib)
-    target_compile_options(test_${t} PRIVATE ${LOCKIN_WARNINGS})
+    target_compile_options(test_${t} PRIVATE ${LOCKIN_WARNINGS} ${LOCKIN_SAN_FLAGS})
     target_compile_definitions(test_${t} PRIVATE VECTOR_DIR="${VECTOR_DIR}")
     add_test(NAME ${t} COMMAND test_${t})
 endforeach()

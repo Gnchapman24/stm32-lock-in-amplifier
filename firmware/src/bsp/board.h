@@ -17,6 +17,10 @@
 #define HSE_HZ          24000000u       /* X3 crystal, UM2505 Table 12 (SB25/SB26 ON) */
 #define SYSCLK_HZ       170000000u
 
+#ifdef HSE_VALUE
+_Static_assert(HSE_HZ == HSE_VALUE, "HSE_HZ must match CMSIS HSE_VALUE (SystemCoreClockUpdate)");
+#endif
+
 /* PLL: f_in / M must be 2.66..16 MHz, f_in / M * N must be 96..344 MHz (DS12288). */
 #define PLL_N           85u
 #define PLL_R           2u              /* SYSCLK = VCO / R */
@@ -46,14 +50,20 @@ _Static_assert(SYSCLK_HZ % FS_HZ == 0u, "f_s must divide SYSCLK exactly");
 #define DBG_AUX_PORT    GPIOA           /* PA10 = Arduino D2: spare marker */
 #define DBG_AUX_PIN     10u
 
-/* Sample clock (D27): TIM2 generates f_s and its CH3 PWM output marks every
- * sample instant on PB10 (Arduino D6), AF1. */
+/* Sample clock (D27, refined by D43): TIM2 generates f_s = 100 kHz.
+ *   - Update event (TRGO, CNT: 1699 -> 0) triggers DAC1_CH1 at t = 0.
+ *   - CH2 (PWM mode 2, CCR2 = 850) rises at t = +5.00 us to trigger ADC1+ADC2
+ *     after the buffered DAC output has settled (t_SETTLING <= 1.7 us, DS12288).
+ *   - CH3 (PWM mode 2, CCR3 = 850) drives PB10 (Arduino D6, AF1): idles low
+ *     when stopped, rising edge = ADC sample instant, falling edge = DAC TRGO. */
 #define SAMPLE_TIM          TIM2
 #define SAMPLE_PWM_PORT     GPIOB
 #define SAMPLE_PWM_PIN      10u
 #define SAMPLE_PWM_AF       1u
 #define SAMPLE_ARR          (SYSCLK_HZ / FS_HZ - 1u)          /* 1699 */
-#define SAMPLE_CCR3         ((SAMPLE_ARR + 1u) / 2u)          /* 50 % duty */
+#define SAMPLE_HALF_CNT     ((SAMPLE_ARR + 1u) / 2u)          /* 850 (+5.00 us) */
+#define SAMPLE_CCR2         SAMPLE_HALF_CNT
+#define SAMPLE_CCR3         SAMPLE_HALF_CNT
 _Static_assert(SAMPLE_ARR == 1699u, "TIM2 ARR for 170 MHz / 100 kHz");
 
 /* Set / clear one pin with a single atomic store to BSRR. */
@@ -61,21 +71,20 @@ _Static_assert(SAMPLE_ARR == 1699u, "TIM2 ARR for 170 MHz / 100 kHz");
 #define PIN_LOW(port, pin)   ((port)->BSRR = (1u << ((pin) + 16u)))
 
 /* ------------------------------------------------------------------------ *
- *  Interrupt priorities (D22, D31). Lower number = more urgent. Priority
+ *  Interrupt priorities (D22/D41, D31). Lower number = more urgent. Priority
  *  grouping is set so all 4 bits are pre-emption bits: a lower number always
  *  interrupts a higher one.
  *
  *  Worst-case reasoning (cost per call is an estimate until measured):
  *  - LPUART1 (1) pre-empts everything else. RX interrupts on "FIFO not
- *    empty" and TX on "FIFO not full", so in steady traffic the ISR runs
- *    about once per byte per direction (10.85 us per byte at 921600 baud),
- *    moving one byte each call (at most 8 per FIFO).
- *  - The DMA ISR (2) must finish within B / f_s = 640 us (D21). LPUART1 can
- *    pre-empt it before and during its run, so the cost is the total LPUART1
- *    time in one block. The line rate caps that at ~59 bytes per direction,
- *    so <= ~120 calls: ~120 x (cycles per call), est. 10-20 % of the block.
- *    The DMA ISR's own work must fit in the rest. The D23 checks and the DWT
- *    entry-to-exit timing of the DMA ISR (which includes pre-emption) test it.
+ *    empty" (~1 call per received command byte) and TX on the 7/8-empty
+ *    FIFO threshold (TXFTIE, D41: 1 byte left in the 8-byte FIFO, refilling
+ *    up to 7 bytes per call, ~13.2k calls/s at 921600 baud).
+ *  - The DMA ISR (2) must finish within B / f_s = 640 us (D21). In a 640 us
+ *    block at full duplex, LPUART1 takes <= ~9 TX calls + ~59 RX calls (and
+ *    during a 32 KB capture dump, ~9 TX calls and 0 RX calls: < 2 % of the
+ *    block). The DMA ISR's own work fits comfortably in the rest. The D23
+ *    checks and DWT entry-to-exit timing (including pre-emption) verify it.
  *  - Not the other order: with the FIFO on, RX holds 8 bytes in the FIFO plus
  *    1 in RDR (RM0440 LPUART_ISR, RXFF note), so it tolerates ~9 byte times (~98 us)
  *    of delay before an overrun, less than one DSP block.

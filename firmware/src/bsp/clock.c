@@ -35,12 +35,13 @@ static void set_ahb_prescaler(uint32_t hpre)
     RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_HPRE_Msk) | hpre;
 }
 
-/* Back to the reset clock: HSI16, AHB /1. Used when a step fails. */
+/* Back to the reset clock: HSI16, AHB /1, PLL off. Used when a step fails. */
 static void fall_back_to_hsi(void)
 {
     RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_SW_Msk) | RCC_CFGR_SW_HSI;
     (void)wait_bits(&RCC->CFGR, RCC_CFGR_SWS_Msk, RCC_CFGR_SWS_HSI);
     set_ahb_prescaler(RCC_CFGR_HPRE_DIV1);
+    RCC->CR &= ~RCC_CR_PLLON;
     /* The wait states and boost mode are left as they are: more wait states
      * and a higher core voltage are always safe at a lower frequency. */
 }

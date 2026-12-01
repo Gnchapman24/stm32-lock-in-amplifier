@@ -63,11 +63,11 @@ jobs:
           cmake --preset target
           cmake --build --preset target
 
-      - name: Host C unit tests
+      - name: Host C unit tests (ASan + UBSan)
         run: |
-          cmake --preset host
+          cmake --preset host -DLOCKIN_SANITIZE=ON
           cmake --build --preset host
-          ctest --preset host
+          ctest --preset host --output-on-failure
 
       - uses: actions/upload-artifact@v4
         with:

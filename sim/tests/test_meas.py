@@ -19,6 +19,24 @@ class TestPolar:
         r, _ = meas.polar_q31([1], [1])
         assert r[0] == 1                         # floor(sqrt(2))
 
+    def test_q31_zero_and_rail_extremes(self):
+        """(0,0) -> (0,0); (-1,0) -> +pi saturates to Q31_MAX; (-0.5,-0.5) stays <= 0.71."""
+        r0, th0 = meas.polar_q31([0], [0])
+        assert r0[0] == 0 and th0[0] == 0
+
+        r_pi, th_pi = meas.polar_q31([q31.Q31_MIN], [0])
+        assert r_pi[0] == q31.Q31_MAX
+        assert th_pi[0] == q31.Q31_MAX
+
+        half = -(1 << 30)
+        r_h, th_h = meas.polar_q31([half], [half])
+        assert 0 < r_h[0] < int(0.71 * q31.Q31_ONE)
+        assert th_h[0] == -(3 << 29)             # -3*pi/4 -> -0.75 in Q31
+
+        # Even out-of-headroom (Q31_MIN, Q31_MIN) saturates cleanly without overflow
+        r_sat, _ = meas.polar_q31([q31.Q31_MIN], [q31.Q31_MIN])
+        assert r_sat[0] == q31.Q31_MAX
+
 
 class TestUnits:
     def test_volts_rms(self):
