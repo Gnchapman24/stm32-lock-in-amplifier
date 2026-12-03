@@ -41,6 +41,12 @@ def test_parse_counter_line() -> None:
     assert r.f_raw_hz == pytest.approx(100092.0)
     assert r.f_cal_hz == pytest.approx(100000.2)
 
+    r_legacy = parse_counter_line("edges=100092  f=100092.0 Hz")
+    assert r_legacy is not None
+    assert r_legacy.edges == 100092
+    assert r_legacy.f_raw_hz == pytest.approx(100092.0)
+    assert r_legacy.f_cal_hz == pytest.approx(100092.0)
+
 
 def test_read_frequency_skips_banner_and_noise() -> None:
     ser = FakeCounterSerial([

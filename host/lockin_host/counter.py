@@ -9,8 +9,11 @@ import time
 from .console import SerialLike
 
 
-_READING_RE = re.compile(
+_READING_CAL_RE = re.compile(
     r"edges=(\d+)\s+f_raw=([0-9]+(?:\.[0-9]+)?)\s+Hz\s+f_cal=([0-9]+(?:\.[0-9]+)?)\s+Hz"
+)
+_READING_LEGACY_RE = re.compile(
+    r"edges=(\d+)\s+f=([0-9]+(?:\.[0-9]+)?)\s+Hz"
 )
 
 
@@ -32,15 +35,24 @@ class CounterReading:
 
 def parse_counter_line(line: str) -> CounterReading | None:
     """Parse one line from freq_counter.ino; return None for banners or noise."""
-    m = _READING_RE.search(line)
-    if not m:
-        return None
-    return CounterReading(
-        edges=int(m.group(1)),
-        f_raw_hz=float(m.group(2)),
-        f_cal_hz=float(m.group(3)),
-        raw_line=line.strip(),
-    )
+    m = _READING_CAL_RE.search(line)
+    if m:
+        return CounterReading(
+            edges=int(m.group(1)),
+            f_raw_hz=float(m.group(2)),
+            f_cal_hz=float(m.group(3)),
+            raw_line=line.strip(),
+        )
+    m = _READING_LEGACY_RE.search(line)
+    if m:
+        f_hz = float(m.group(2))
+        return CounterReading(
+            edges=int(m.group(1)),
+            f_raw_hz=f_hz,
+            f_cal_hz=f_hz,
+            raw_line=line.strip(),
+        )
+    return None
 
 
 def read_frequency_from_serial(
