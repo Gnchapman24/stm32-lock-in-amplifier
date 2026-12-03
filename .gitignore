@@ -21,3 +21,4 @@ build/
 .board-lock
 .bench.local.toml
 CMakeUserPresets.json
+.claude/settings.local.json
