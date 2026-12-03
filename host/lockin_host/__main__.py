@@ -12,6 +12,7 @@ from .config import load_bench_config
 from .console import ConsoleError, HostConsole, redact_idn_uid
 from .counter import CounterError, read_frequency
 from .flash import FlashError, flash_firmware
+from .hil import run_hil
 from .lock import BoardLock, BoardLockedError
 from .ports import PortNotFoundError, find_counter_port, find_stlink_port, list_serial_ports
 
@@ -89,6 +90,32 @@ def _cmd_flash(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_hil(args: argparse.Namespace) -> int:
+    res = run_hil(
+        phase=args.phase,
+        skip_build=args.no_build,
+        skip_flash=args.no_flash,
+        require_counter=args.require_counter,
+        reboot_wait_s=args.reboot_wait,
+        report_path=Path(args.report) if args.report else None,
+    )
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "passed": res.passed,
+                    "pytest_returncode": res.pytest_returncode,
+                    "report_path": str(res.report_path),
+                },
+                indent=2,
+            )
+        )
+    else:
+        print(res.pytest_output.strip())
+        print(f"\nHIL report written to: {res.report_path}")
+    return 0 if res.passed else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m lockin_host",
@@ -126,6 +153,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_flash.add_argument("--dry-run", action="store_true", help="Print command without flashing")
     p_flash.add_argument("--json", action="store_true", help="Output JSON")
     p_flash.set_defaults(func=_cmd_flash)
+
+    p_hil = sub.add_parser("hil", help="Run build -> flash -> pytest --hw and write HIL report")
+    p_hil.add_argument("--phase", type=int, default=1, help="Phase number for results/phase<N>/hil/")
+    p_hil.add_argument("--no-build", action="store_true", help="Skip firmware CMake build")
+    p_hil.add_argument("--no-flash", action="store_true", help="Skip flashing the Nucleo")
+    p_hil.add_argument("--require-counter", action="store_true", help="Fail if Arduino counter is absent")
+    p_hil.add_argument("--reboot-wait", type=float, default=1.0, help="Seconds to wait after flash reset")
+    p_hil.add_argument("--report", default="", help="Override output markdown report path")
+    p_hil.add_argument("--json", action="store_true", help="Output JSON summary")
+    p_hil.set_defaults(func=_cmd_hil)
 
     return parser
 
