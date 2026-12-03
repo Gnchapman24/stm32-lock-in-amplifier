@@ -14,6 +14,7 @@ from .counter import CounterError, read_frequency
 from .flash import FlashError, flash_firmware
 from .hil import run_hil
 from .lock import BoardLock, BoardLockedError
+from .notify import send_notification
 from .ports import PortNotFoundError, find_counter_port, find_stlink_port, list_serial_ports
 
 
@@ -116,6 +117,28 @@ def _cmd_hil(args: argparse.Namespace) -> int:
     return 0 if res.passed else 1
 
 
+def _cmd_notify(args: argparse.Namespace) -> int:
+    cfg = load_bench_config()
+    res = send_notification(
+        args.title,
+        args.message,
+        webhook_url=args.webhook or cfg.notify_webhook_url,
+        desktop=not args.no_desktop,
+    )
+    if args.json:
+        print(json.dumps(asdict(res), indent=2))
+    else:
+        status = []
+        if res.desktop_sent:
+            status.append("desktop")
+        if res.webhook_sent:
+            status.append("webhook")
+        print(f"notified via: {', '.join(status) if status else 'none'}")
+        for err in res.errors:
+            print(f"warning: {err}", file=sys.stderr)
+    return 0 if (res.desktop_sent or res.webhook_sent) else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m lockin_host",
@@ -163,6 +186,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_hil.add_argument("--report", default="", help="Override output markdown report path")
     p_hil.add_argument("--json", action="store_true", help="Output JSON summary")
     p_hil.set_defaults(func=_cmd_hil)
+
+    p_notify = sub.add_parser("notify", help="Send a desktop/webhook hand-off notification")
+    p_notify.add_argument("title", help="Short notification title (e.g. 'HW-REQUEST 2')")
+    p_notify.add_argument("message", help="Notification body text")
+    p_notify.add_argument("--webhook", default="", help="Override webhook URL from .bench.local.toml")
+    p_notify.add_argument("--no-desktop", action="store_true", help="Skip desktop toast notification")
+    p_notify.add_argument("--json", action="store_true", help="Output JSON summary")
+    p_notify.set_defaults(func=_cmd_notify)
 
     return parser
 

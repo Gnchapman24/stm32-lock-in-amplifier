@@ -13,3 +13,6 @@ baud = 115200
 
 [tools]
 stm32_programmer_cli = ""  # Optional explicit path to STM32_Programmer_CLI.exe
+
+[notify]
+webhook_url = ""           # Optional push webhook URL (e.g. ntfy.sh topic)

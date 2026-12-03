@@ -1,0 +1,53 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cmake --preset *)",
+      "Bash(cmake --build --preset *)",
+      "Bash(ctest --preset *)",
+      "Bash(ninja *)",
+      "Bash(*\\.venv\\Scripts\\python.exe -m pytest *)",
+      "Bash(*\\.venv\\Scripts\\python.exe -m experiments.export_vectors*)",
+      "Bash(*\\.venv\\Scripts\\python.exe -m lockin_host *)",
+      "Bash(python -m lockin_host *)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git branch*)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git checkout -b mfbt-*)",
+      "Bash(git push -u origin mfbt-*)",
+      "Bash(git push origin mfbt-*)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr checks *)"
+    ],
+    "deny": [
+      "Bash(*STM32_Programmer_CLI*-ob*)",
+      "Bash(*STM32_Programmer_CLI*--optionbytes*)",
+      "Bash(*STM32_Programmer_CLI*-e all*)",
+      "Bash(*STM32_Programmer_CLI*--erase all*)",
+      "Bash(*STM32_Programmer_CLI*-rdu*)",
+      "Bash(*STM32_Programmer_CLI*rdp*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f *)",
+      "Bash(git push* main*)",
+      "Bash(git tag -d*)",
+      "Bash(git tag --delete*)",
+      "Bash(gh pr merge*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python .claude/hooks/guardrail.py"
+          }
+        ]
+      }
+    ]
+  }
+}

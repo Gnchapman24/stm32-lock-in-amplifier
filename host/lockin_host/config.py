@@ -20,6 +20,7 @@ class BenchConfig:
     counter_serial: str = ""
     counter_baud: int = DEFAULT_COUNTER_BAUD
     stm32_programmer_cli: str = ""
+    notify_webhook_url: str = ""
 
 
 def find_repo_root(start: Path | None = None) -> Path:
@@ -45,6 +46,7 @@ def load_bench_config(path: Path | None = None) -> BenchConfig:
     stlink = data.get("stlink", {})
     counter = data.get("counter", {})
     tools = data.get("tools", {})
+    notify = data.get("notify", {})
 
     return BenchConfig(
         stlink_serial=str(stlink.get("serial", "")).strip(),
@@ -54,4 +56,5 @@ def load_bench_config(path: Path | None = None) -> BenchConfig:
         counter_serial=str(counter.get("serial", "")).strip(),
         counter_baud=int(counter.get("baud", DEFAULT_COUNTER_BAUD)),
         stm32_programmer_cli=str(tools.get("stm32_programmer_cli", "")).strip(),
+        notify_webhook_url=str(notify.get("webhook_url", "")).strip(),
     )

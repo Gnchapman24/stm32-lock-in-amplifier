@@ -105,7 +105,8 @@ Safety:  <anything that must not be connected or exceeded>
 Reply:   "done", or the reading you need (e.g. "frequency shown on the counter")
 ```
 
-Use a desktop/push notification if the agent supports one, since the user may be away.
+Send a desktop/push notification via `python -m lockin_host notify "<title>" "<message>"`
+on every `HW-REQUEST` and at the end of a completed work block, since the user may be away.
 
 ## 7. Engineering conventions
 
