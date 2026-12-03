@@ -79,8 +79,8 @@ static void sim_hw_cordic_cb(int32_t angle_q31, int32_t *sin_q31, int32_t *cos_q
         }
     }
 
-    int64_t c = (sign * x) << 8;
-    int64_t s = y << 8;
+    int64_t c = (sign * x) * INT64_C(256);
+    int64_t s = y * INT64_C(256);
     if (c > INT32_MAX) { c = INT32_MAX; }
     if (c < INT32_MIN) { c = INT32_MIN; }
     if (s > INT32_MAX) { s = INT32_MAX; }

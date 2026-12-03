@@ -42,7 +42,7 @@ static int32_t sim_cordic_sin_cb(int32_t angle_q31)
         if (z23 >= 0) { x -= dx; y += dy; z23 -= atan_i; }
         else          { x += dx; y -= dy; z23 += atan_i; }
     }
-    int64_t s = y << 8;
+    int64_t s = y * INT64_C(256);
     if (s > INT32_MAX) { s = INT32_MAX; }
     if (s < INT32_MIN) { s = INT32_MIN; }
     return (int32_t)s;
