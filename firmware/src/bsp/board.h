@@ -50,6 +50,15 @@ _Static_assert(SYSCLK_HZ % FS_HZ == 0u, "f_s must divide SYSCLK exactly");
 #define DBG_AUX_PORT    GPIOA           /* PA10 = Arduino D2: spare marker */
 #define DBG_AUX_PIN     10u
 
+/* DAC excitation output (D26, D30, D31, D43): PA4 = DAC1_OUT1 (Arduino A2),
+ * driven by DMA1_Channel2 / DMAMUX1_Channel1 from TIM2_TRGO. */
+#define DAC_OUT_PORT    GPIOA
+#define DAC_OUT_PIN     4u
+#define DAC_WAKEUP_US   10u             /* >= 7.5 us max t_WAKEUP (DS12288 Table 72) */
+#define DAC_DMA         DMA1
+#define DAC_DMA_CH      DMA1_Channel2
+#define DAC_DMAMUX_CH   DMAMUX1_Channel1
+
 /* Sample clock (D27, refined by D43): TIM2 generates f_s = 100 kHz.
  *   - Update event (TRGO, CNT: 1699 -> 0) triggers DAC1_CH1 at t = 0.
  *   - CH2 (PWM mode 2, CCR2 = 850) rises at t = +5.00 us to trigger ADC1+ADC2

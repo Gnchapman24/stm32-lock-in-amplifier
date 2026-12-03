@@ -31,7 +31,9 @@ endif()
 
 # Hardware-free modules: built for both the MCU and the PC.
 set(LIB_SOURCES
+    src/lib/cordic_check.c
     src/lib/crc32.c
+    src/lib/dac_buf.c
 )
 
 if(CMAKE_CROSSCOMPILING)
@@ -73,6 +75,8 @@ if(CMAKE_CROSSCOMPILING)
     add_executable(lockin
         ${LIB_SOURCES}
         src/bsp/clock.c
+        src/bsp/cordic.c
+        src/bsp/dac_out.c
         src/bsp/fault.c
         src/bsp/gpio.c
         src/bsp/sample_clock.c
