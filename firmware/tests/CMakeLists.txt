@@ -8,7 +8,7 @@
 set(VECTOR_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../sim/vectors)
 cmake_path(NORMAL_PATH VECTOR_DIR)
 
-foreach(t ringbuf crc32 nco dac_map parse cordic_check dac_buf)
+foreach(t ringbuf crc32 nco dac_map parse cordic_check dac_buf dma_check)
     add_executable(test_${t} test_${t}.c test_state.c)
     target_link_libraries(test_${t} PRIVATE lockin_lib)
     if(UNIX)
