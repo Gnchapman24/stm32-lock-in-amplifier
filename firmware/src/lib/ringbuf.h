@@ -59,6 +59,12 @@ static inline uint32_t rb_free(const rb_t *r)
     return (r->mask + 1u) - rb_count(r);
 }
 
+/* Dropped-byte count, safe to read from either side while the producer runs. */
+static inline uint32_t rb_dropped(const rb_t *r)
+{
+    return __atomic_load_n(&r->dropped, __ATOMIC_RELAXED);
+}
+
 /* Producer side. Returns false (and counts a drop) if the queue is full. */
 static inline bool rb_put(rb_t *r, uint8_t b)
 {
@@ -66,7 +72,8 @@ static inline bool rb_put(rb_t *r, uint8_t b)
     uint32_t t = __atomic_load_n(&r->tail, __ATOMIC_ACQUIRE);
 
     if ((h - t) > r->mask) {            /* full */
-        r->dropped++;
+        uint32_t d = __atomic_load_n(&r->dropped, __ATOMIC_RELAXED);
+        __atomic_store_n(&r->dropped, d + 1u, __ATOMIC_RELAXED);
         return false;
     }
     r->buf[h & r->mask] = b;

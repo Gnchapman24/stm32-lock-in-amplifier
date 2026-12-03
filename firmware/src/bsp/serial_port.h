@@ -5,13 +5,14 @@
  *  - Bare-metal CMSIS register access, no HAL dependency.
  *  - LPUART1 is clocked from HSI16, so the baud rate does not depend on SYSCLK
  *    (the port works even if the PLL doesn't).
- *  - The 8-byte hardware FIFOs are on (D22):
+ *  - The 8-byte hardware FIFOs are on (D22, refined by D41):
  *      RX: interrupt on "RX FIFO not empty"; the ISR drains the whole FIFO
  *          into the RX ring. A threshold interrupt isn't used because it
  *          would need a receiver timeout to flush a short command, and
  *          LPUART1 has none (RM0440 Table 370).
- *      TX: interrupt on "TX FIFO not full"; the ISR refills the FIFO from the
- *          TX ring until either is exhausted.
+ *      TX: interrupt on the 7/8-empty TX FIFO threshold (TXFTIE: 1 byte left
+ *          in the 8-byte FIFO); the ISR tops the FIFO back up from the TX ring
+ *          until full or the ring is exhausted (~7x fewer TX IRQs than TXFNF).
  *  - Nothing here ever blocks, except serial_flush().
  *
  * Reused from the earlier telemetry project (D18); the FIFO handling is new.

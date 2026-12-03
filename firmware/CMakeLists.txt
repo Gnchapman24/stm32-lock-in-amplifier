@@ -66,6 +66,7 @@ if(CMAKE_CROSSCOMPILING)
     )
     target_compile_definitions(vendor PUBLIC
         STM32G474xx
+        HSE_VALUE=24000000U                   # X3 crystal on NUCLEO-G474RE (must match HSE_HZ)
         USER_VECT_TAB_ADDRESS                 # SystemInit sets VTOR = start of flash
     )
 
@@ -126,9 +127,16 @@ if(CMAKE_CROSSCOMPILING)
 
 else()
     # -------------------------------------------------------------------- host
+    option(LOCKIN_SANITIZE "Build host C tests with ASan + UBSan" OFF)
+    set(LOCKIN_SAN_FLAGS "")
+    if(LOCKIN_SANITIZE)
+        set(LOCKIN_SAN_FLAGS -fsanitize=address,undefined -fno-sanitize-recover=all)
+    endif()
+
     enable_testing()
     add_library(lockin_lib STATIC ${LIB_SOURCES})
     target_include_directories(lockin_lib PUBLIC src/lib)
-    target_compile_options(lockin_lib PRIVATE ${LOCKIN_WARNINGS})
+    target_compile_options(lockin_lib PRIVATE ${LOCKIN_WARNINGS} ${LOCKIN_SAN_FLAGS})
+    target_link_options(lockin_lib PUBLIC ${LOCKIN_SAN_FLAGS})
     add_subdirectory(tests)
 endif()

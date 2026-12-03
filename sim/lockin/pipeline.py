@@ -31,10 +31,14 @@ class Config:
     def __post_init__(self):
         if not 1 <= self.order <= 4:
             raise ValueError("order must be 1..4")
+        if isinstance(self.harmonic, bool) or self.harmonic < 1:
+            raise ValueError("harmonic must be >= 1")
         demod._check_m(self.m)
-        nco.delta_for(self.f_ref, self.fs)          # validates f_ref
-        if self.harmonic * self.f_ref >= self.fs / 2:
+        d = nco.delta_for(self.f_ref, self.fs)      # validates fs and f_ref
+        if self.harmonic * d >= (1 << 31):
             raise ValueError("harmonic frequency must be below fs/2")
+        if self.sync and nco.actual_freq(d, self.fs) > self.fs / 50:
+            raise ValueError("sync filter requires f_ref <= fs/50 (>= 50 samples/period, D40)")
 
     @property
     def delta(self) -> int:
@@ -136,6 +140,77 @@ def run_float(x: ArrayLike, cfg: Config) -> Result:
                 "dec_i": di, "dec_q": dq, "x": xo, "y": yo},
         t_out=_t_out(cfg, ph, len(xo)),
     )
+
+
+def run_q31_blocks(codes: ArrayLike, cfg: Config, block_size: int = 64,
+                   bits: int = 12) -> Result:
+    """Streaming firmware model: processes `codes` in blocks of `block_size` (D21).
+
+    Carries NCO phase, boxcar/sync state, and Q62 IIR state across blocks just
+    as the DMA ISR does, and returns the concatenated stage arrays.
+    """
+    if block_size < 1:
+        raise ValueError("block_size must be >= 1")
+    codes = np.asarray(codes, dtype=np.int64)
+    n = len(codes)
+    phase_acc = cfg.phase0 & 0xFFFFFFFF
+    dec_i_st = demod.SyncState() if cfg.sync else demod.BoxcarState()
+    dec_q_st = demod.SyncState() if cfg.sync else demod.BoxcarState()
+    iir_i_st = [0] * cfg.order
+    iir_q_st = [0] * cfg.order
+
+    ph_parts, s_parts, c_parts, x_parts = [], [], [], []
+    mi_parts, mq_parts, di_parts, dq_parts, xo_parts, yo_parts = [], [], [], [], [], []
+
+    for start in range(0, n, block_size):
+        blk = codes[start : start + block_size]
+        blen = len(blk)
+        ph = nco.phases(cfg.delta, blen, phase_acc)
+        phase_acc = (phase_acc + cfg.delta * blen) & 0xFFFFFFFF
+        ph_k = nco.harmonic(ph, cfg.harmonic) if cfg.harmonic > 1 else ph
+        x = q31.adc_to_q31(blk, bits)
+        s, c = nco.sincos_q31(ph_k)
+        mi, mq = demod.mix_q31(x, s, c)
+        if cfg.sync:
+            di = demod.sync_q31(mi, ph, dec_i_st)
+            dq = demod.sync_q31(mq, ph, dec_q_st)
+        else:
+            di = demod.boxcar_q31(mi, cfg.m, dec_i_st)
+            dq = demod.boxcar_q31(mq, cfg.m, dec_q_st)
+        xo = demod.iir_q31(di, cfg.alpha_q31, cfg.order, iir_i_st)
+        yo = demod.iir_q31(dq, cfg.alpha_q31, cfg.order, iir_q_st)
+
+        ph_parts.append(ph)
+        s_parts.append(s)
+        c_parts.append(c)
+        x_parts.append(x)
+        mi_parts.append(mi)
+        mq_parts.append(mq)
+        di_parts.append(di)
+        dq_parts.append(dq)
+        xo_parts.append(xo)
+        yo_parts.append(yo)
+
+    def _cat(parts, dtype):
+        return np.concatenate(parts) if parts else np.empty(0, dtype=dtype)
+
+    ph_all = _cat(ph_parts, np.uint32)
+    stages = {
+        "adc": codes,
+        "phase": ph_all,
+        "sin": _cat(s_parts, np.int64),
+        "cos": _cat(c_parts, np.int64),
+        "x_in": _cat(x_parts, np.int64),
+        "mix_i": _cat(mi_parts, np.int64),
+        "mix_q": _cat(mq_parts, np.int64),
+        "dec_i": _cat(di_parts, np.int64),
+        "dec_q": _cat(dq_parts, np.int64),
+        "x": _cat(xo_parts, np.int64),
+        "y": _cat(yo_parts, np.int64),
+    }
+    for name in ("x_in", "mix_i", "mix_q", "dec_i", "dec_q", "x", "y"):
+        q31.check_range(stages[name], name=name)
+    return Result(stages=stages, t_out=_t_out(cfg, ph_all, len(stages["x"])))
 
 
 def settle_time(cfg: Config) -> float:

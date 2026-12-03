@@ -46,21 +46,26 @@ void setup() {
 }
 
 void loop() {
-  // Start a fresh count.
+  // Start a fresh count with Timer1 gated on right as t0 is latched.
   noInterrupts();
+  TCCR1B = 0;                              // stop external clock while resetting
   overflows = 0;
   TCNT1 = 0;
   TIFR1 = _BV(TOV1);
+  TCCR1B = _BV(CS12) | _BV(CS11) | _BV(CS10);  // external clock on T1, rising edge
+  unsigned long t0 = micros();
   interrupts();
 
-  unsigned long t0 = micros();
   while (micros() - t0 < GATE_US) {
     // busy-wait; overflows are counted by the ISR
   }
-  unsigned long elapsed = micros() - t0;
 
-  // Read the count. Include an overflow that has happened but whose ISR has not run yet.
+  // Stop Timer1 BEFORE checking TOV1 and reading TCNT1. Otherwise an external
+  // edge arriving between the TOV1 check and the TCNT1 read wraps 0xFFFF -> 0
+  // and drops 65536 counts.
   noInterrupts();
+  TCCR1B = 0;
+  unsigned long elapsed = micros() - t0;
   if (TIFR1 & _BV(TOV1)) {
     TIFR1 = _BV(TOV1);
     overflows++;

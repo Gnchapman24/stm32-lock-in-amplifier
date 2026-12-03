@@ -6,6 +6,7 @@ Python ints so they read like the C they will become.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 import math
 
 import numpy as np
@@ -15,6 +16,7 @@ from scipy import signal as sps
 from . import q31
 
 Floats = NDArray[np.float64]
+MAX_M = 64  # capped at DMA half-buffer size B = 64 (decisions D21, D40)
 
 
 # ---- mixer -----------------------------------------------------------------
@@ -36,9 +38,16 @@ def mix_q31(x: ArrayLike, sin_ref: ArrayLike, cos_ref: ArrayLike) -> tuple[q31.Q
 
 # ---- decimator ---------------------------------------------------------------
 
+@dataclass
+class BoxcarState:
+    """Streaming state for boxcar_q31 across arbitrary block boundaries."""
+    acc: int = 0
+    count: int = 0
+
+
 def _check_m(m: int) -> int:
-    if m < 1 or m & (m - 1):
-        raise ValueError("decimation factor m must be a power of two >= 1")
+    if isinstance(m, bool) or m < 1 or m > MAX_M or (m & (m - 1)):
+        raise ValueError(f"decimation factor m must be a power of two in 1..{MAX_M}")
     return m.bit_length() - 1
 
 
@@ -50,19 +59,36 @@ def boxcar_float(x: ArrayLike, m: int) -> Floats:
     return x[: nb * m].reshape(nb, m).mean(axis=1)
 
 
-def boxcar_q31(x: ArrayLike, m: int) -> q31.Q31Array:
+def boxcar_q31(x: ArrayLike, m: int,
+               state: BoxcarState | None = None) -> q31.Q31Array:
     """Sum blocks of m in int64, then shift right by log2(m) with rounding.
 
-    m is restricted to powers of two so normalisation is an exact shift.
-    m <= 2**16 keeps the int64 sum far from overflow (2**31 * 2**16 = 2**47).
+    m is restricted to powers of two in 1..64 (D40) so normalisation is an
+    exact shift, alias zones stay >= 1562.5 Hz, and each B=64 DMA block holds
+    an exact integer 64/m windows. Passing `state` carries partial sums across
+    arbitrary chunk sizes.
     """
     sh = _check_m(m)
-    if m > 1 << 16:
-        raise ValueError("m too large")
     x = np.asarray(x, dtype=np.int64)
-    nb = len(x) // m
-    sums = x[: nb * m].reshape(nb, m).sum(axis=1)
-    return q31.shr_round(sums, sh)
+    if state is None:
+        nb = len(x) // m
+        if nb == 0:
+            return np.empty(0, dtype=np.int64)
+        sums = x[: nb * m].reshape(nb, m).sum(axis=1)
+        return q31.shr_round(sums, sh)
+
+    out: list[int] = []
+    acc, cnt = state.acc, state.count
+    half = (1 << (sh - 1)) if sh > 0 else 0
+    for v in x.tolist():
+        acc += v
+        cnt += 1
+        if cnt == m:
+            out.append(((acc + half) >> sh) if sh > 0 else acc)
+            acc = 0
+            cnt = 0
+    state.acc, state.count = acc, cnt
+    return np.array(out, dtype=np.int64)
 
 
 # ---- IIR low-pass cascade ----------------------------------------------------
@@ -143,9 +169,21 @@ def iir_q31(x: ArrayLike, alpha_q31: int, order: int,
 
 # ---- sync filter -------------------------------------------------------------
 
+@dataclass
+class SyncState:
+    """Streaming state for sync_q31 (matches Q31-RULES.md section 7)."""
+    have_prev: bool = False
+    armed: bool = False
+    prev_phase: int = 0
+    acc: int = 0
+    count: int = 0
+
+
 def period_bounds(phase: ArrayLike) -> NDArray[np.int64]:
     """Indices where a new reference period starts (phase wrapped: p[n] < p[n-1])."""
     p = np.asarray(phase, dtype=np.uint32)
+    if p.size < 2:
+        return np.empty(0, dtype=np.int64)
     return np.flatnonzero(p[1:] < p[:-1]) + 1
 
 
@@ -153,21 +191,52 @@ def sync_float(x: ArrayLike, phase: ArrayLike) -> Floats:
     """Average x over each complete reference period (between phase wraps)."""
     x = np.asarray(x, dtype=np.float64)
     b = period_bounds(phase)
-    return np.array([x[b[i]:b[i + 1]].mean() for i in range(len(b) - 1)])
+    if len(b) < 2:
+        return np.empty(0, dtype=np.float64)
+    return np.array([x[b[i]:b[i + 1]].mean() for i in range(len(b) - 1)], dtype=np.float64)
 
 
-def sync_q31(x: ArrayLike, phase: ArrayLike) -> q31.Q31Array:
+def sync_q31(x: ArrayLike, phase: ArrayLike,
+             state: SyncState | None = None) -> q31.Q31Array:
     """Q31 average over each complete period.
 
     Samples per period vary by +-1 when fs/f_ref isn't an integer, so the
     int64 sum is divided by the actual count with q31.div_round (round to
     nearest, halves away from zero -- mirrors the C expression). This is
     one division per reference period, not per sample.
+
+    Passing `state` runs the exact streaming state machine in Q31-RULES.md
+    section 7 so block-by-block processing (e.g. B=64) matches one-shot
+    processing bit-for-bit, including when phase0 == 0.
     """
-    x = np.asarray(x, dtype=np.int64)
-    b = period_bounds(phase)
-    out = np.empty(max(len(b) - 1, 0), dtype=np.int64)
-    for i in range(len(b) - 1):
-        seg = x[b[i]:b[i + 1]]
-        out[i] = q31.div_round(int(seg.sum()), len(seg))
-    return out
+    x_arr = np.asarray(x, dtype=np.int64)
+    p_arr = np.asarray(phase, dtype=np.uint32)
+    if len(x_arr) != len(p_arr):
+        raise ValueError("x and phase must have the same length")
+
+    if state is None:
+        b = period_bounds(p_arr)
+        out = np.empty(max(len(b) - 1, 0), dtype=np.int64)
+        for i in range(len(b) - 1):
+            seg = x_arr[b[i]:b[i + 1]]
+            out[i] = q31.div_round(int(seg.sum()), len(seg))
+        return out
+
+    out_list: list[int] = []
+    for xv, pv in zip(x_arr.tolist(), p_arr.tolist()):
+        if not state.have_prev:
+            state.prev_phase = pv
+            state.have_prev = True
+            continue
+        wrapped = pv < state.prev_phase
+        state.prev_phase = pv
+        if wrapped:
+            if state.armed:
+                out_list.append(q31.div_round(state.acc, state.count))
+            state.armed = True
+            state.acc = xv
+            state.count = 1
+        elif state.armed:
+            state.acc += xv
+            state.count += 1
+    return np.array(out_list, dtype=np.int64)

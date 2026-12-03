@@ -12,7 +12,9 @@ typedef enum {
     CLOCK_SRC_HSE = 1,      /* external 24 MHz crystal X3 (build default)    */
 } clock_src_t;
 
-/* Which step of clock_init() failed. CLOCK_OK means SYSCLK = 170 MHz. */
+/* Which step of clock_init() failed. CLOCK_OK means SYSCLK = 170 MHz from the
+ * requested source; CLOCK_ERR_HSE_READY means SYSCLK = 170 MHz via HSI16
+ * fallback; all other error/held codes leave SYSCLK on HSI16 at 16 MHz. */
 typedef enum {
     CLOCK_OK = 0,
     CLOCK_ERR_HSE_READY,    /* HSE didn't start; fell back to HSI */

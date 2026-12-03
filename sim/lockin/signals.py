@@ -77,7 +77,11 @@ def dac(codes: ArrayLike, bits: int = DAC_BITS, vref: float = VREF) -> Volts:
 def _rc_filter(b_s, a_s, volts: ArrayLike, fs: float) -> Volts:
     """Discretise analog H(s)=b_s/a_s (bilinear) and filter, starting in the
     steady state for the first sample's DC level (no start-up step)."""
+    if fs <= 0:
+        raise ValueError("fs must be > 0")
     v = np.asarray(volts, dtype=np.float64)
+    if v.size == 0:
+        return np.empty(0, dtype=np.float64)
     b, a = sps.bilinear(b_s, a_s, fs)
     zi = sps.lfilter_zi(b, a) * v[0]
     y, _ = sps.lfilter(b, a, v, zi=zi)
@@ -89,6 +93,8 @@ def rc_lowpass(volts: ArrayLike, fs: float, r_ohm: float, c_farad: float) -> Vol
 
     Accurate for frequencies well below fs/2 (bilinear warping grows near Nyquist).
     """
+    if r_ohm <= 0 or c_farad <= 0:
+        raise ValueError("r_ohm and c_farad must be > 0")
     rc = r_ohm * c_farad
     return _rc_filter([1.0], [rc, 1.0], volts, fs)
 
@@ -98,5 +104,7 @@ def ac_coupling(volts: ArrayLike, fs: float, f_corner: float) -> Volts:
 
     Output is centred on 0 V (the DC level is removed).
     """
+    if fs <= 0 or not 0 < f_corner < fs / 2:
+        raise ValueError("f_corner must be in (0, fs/2)")
     rc = 1.0 / (2 * np.pi * f_corner)
     return _rc_filter([rc, 0.0], [rc, 1.0], volts, fs)

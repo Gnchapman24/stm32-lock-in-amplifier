@@ -1,0 +1,63 @@
+{
+  "fs": 100000.0,
+  "f_ref": 25000.0,
+  "f_actual": 25000.0,
+  "harmonic": 1,
+  "tau": 10.0,
+  "order": 4,
+  "m": 1,
+  "sync": false,
+  "phase0": 2147483648,
+  "delta": 1073741824,
+  "alpha_q31": 2147,
+  "t_iir": 1e-05,
+  "description": "Exact quarter-rate NCO (Q31_MIN/Q31_MAX), M=1, rail ADC codes, 4 poles",
+  "adc_bits": 12,
+  "n_samples": 4096,
+  "files": {
+    "adc": {
+      "len": 4096,
+      "dtype": "int32"
+    },
+    "phase": {
+      "len": 4096,
+      "dtype": "int32"
+    },
+    "sin": {
+      "len": 4096,
+      "dtype": "int32"
+    },
+    "cos": {
+      "len": 4096,
+      "dtype": "int32"
+    },
+    "x_in": {
+      "len": 4096,
+      "dtype": "int32"
+    },
+    "mix_i": {
+      "len": 4096,
+      "dtype": "int32"
+    },
+    "mix_q": {
+      "len": 4096,
+      "dtype": "int32"
+    },
+    "dec_i": {
+      "len": 4096,
+      "dtype": "int32"
+    },
+    "dec_q": {
+      "len": 4096,
+      "dtype": "int32"
+    },
+    "x": {
+      "len": 4096,
+      "dtype": "int32"
+    },
+    "y": {
+      "len": 4096,
+      "dtype": "int32"
+    }
+  }
+}
