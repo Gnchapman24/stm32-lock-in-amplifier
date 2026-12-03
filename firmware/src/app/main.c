@@ -7,8 +7,14 @@
  */
 #include "board.h"
 #include "clock.h"
+#include "cordic.h"
+#include "cordic_check.h"
+#include "dac_buf.h"
+#include "dac_map.h"
+#include "dac_out.h"
 #include "fault.h"
 #include "gpio.h"
+#include "parse.h"
 #include "tick.h"
 #include "sample_clock.h"
 #include "serial_port.h"
@@ -155,13 +161,189 @@ static void cmd_sample(int argc, char **argv)
                (unsigned long)SAMPLE_TIM->CR1);
 }
 
+/* cordic: run the q1.31 sin/cos hardware self-check across [-pi, pi) (D12, D30).
+ * Refuses to touch CORDIC while sampling is active (D42 ownership rule). */
+static void cmd_cordic(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    if (sample_clock_running()) {
+        tlm_printf("cordic busy: stop sampling first (D42)\n");
+        return;
+    }
+    cordic_report_t r;
+    uint32_t t0 = cycles();
+    bool ok = cordic_check_run(cordic_sincos, &r);
+    uint32_t dt = cycles() - t0;
+    uint32_t calls = r.ref_count + 2u * r.sweep_count;
+
+    tlm_printf("cordic %s: CSR=0x%08lX  calls=%lu  total=%lu cyc (%lu cyc/call)\n",
+               ok ? "PASS" : "FAIL",
+               (unsigned long)CORDIC->CSR,
+               (unsigned long)calls,
+               (unsigned long)dt,
+               (unsigned long)(calls != 0u ? dt / calls : 0u));
+    tlm_printf("  max_ref_err=%lu/%u LSB  max_quad_err=%lu LSB  max_norm_err=%lu LSB  max_dac_err=%lu/%u code\n",
+               (unsigned long)r.max_ref_err_q31, (unsigned)CORDIC_MAX_ERR_Q31,
+               (unsigned long)r.max_quad_err_q31,
+               (unsigned long)r.max_norm_err_q31,
+               (unsigned long)r.max_dac_err_codes, (unsigned)CORDIC_MAX_DAC_CODE_ERR);
+}
+
+static void print_dac_status(void)
+{
+    dac_out_status_t d;
+    dac_out_get_status(&d);
+    uint32_t fs  = sample_clock_expected_hz();
+    uint32_t chz = dac_b4_freq_centihz(d.k, fs);
+
+    tlm_printf("dac %s: k=%lu  f=%lu.%02lu Hz  delta=0x%08lX  amp=%ld codes\n",
+               (d.streaming && sample_clock_running()) ? "running" :
+               (d.streaming ? "armed (TIM2 stopped)" : "stopped"),
+               (unsigned long)d.k,
+               (unsigned long)(chz / 100u), (unsigned long)(chz % 100u),
+               (unsigned long)d.delta, (long)d.amp);
+    tlm_printf("DAC1 MCR=0x%08lX (HFSEL=%lu) CR=0x%08lX SR=0x%08lX (RDY=%u UDR=%u) DOR1=%u\n",
+               (unsigned long)DAC1->MCR,
+               (unsigned long)((DAC1->MCR & DAC_MCR_HFSEL_Msk) >> DAC_MCR_HFSEL_Pos),
+               (unsigned long)DAC1->CR,
+               (unsigned long)DAC1->SR,
+               d.ready ? 1u : 0u, d.underrun ? 1u : 0u, (unsigned)d.dor);
+    tlm_printf("DMA1_Ch2 CCR=0x%08lX CNDTR=%u TEIF2=%u\n",
+               (unsigned long)DAC_DMA_CH->CCR, (unsigned)d.cndtr, d.dma_err ? 1u : 0u);
+}
+
+static void dac_run_self_check(void)
+{
+    if (sample_clock_running()) {
+        tlm_printf("dac busy: stop sampling first\n");
+        return;
+    }
+    if (!dac_out_start_periodic(3u, DAC_AMP)) {
+        tlm_printf("dac check FAIL: start failed\n");
+        return;
+    }
+
+    uint32_t hfsel = (DAC1->MCR & DAC_MCR_HFSEL_Msk) >> DAC_MCR_HFSEL_Pos;
+    bool hfsel_ok = (SystemCoreClock > 160000000u) ? (hfsel == 2u) :
+                    (SystemCoreClock >  80000000u) ? (hfsel == 1u) : (hfsel == 0u);
+
+    /* Observe ~3 ms (~300 triggers at 100 kHz, >2 full 128-sample wraps). */
+    uint32_t wait_cyc = 3u * (SystemCoreClock / 1000u);
+    uint32_t t0 = cycles();
+    uint16_t min_dor = 0xFFFFu, max_dor = 0u;
+    uint16_t prev_cndtr = (uint16_t)DAC_DMA_CH->CNDTR;
+    uint32_t cndtr_moves = 0u;
+    bool bounds_ok = true;
+
+    while ((cycles() - t0) < wait_cyc) {
+        uint16_t dor   = (uint16_t)(DAC1->DOR1 & DAC_DOR1_DACC1DOR);
+        uint16_t cndtr = (uint16_t)DAC_DMA_CH->CNDTR;
+        if (dor < min_dor) { min_dor = dor; }
+        if (dor > max_dor) { max_dor = dor; }
+        if (dor < DAC_CODE_MIN || dor > DAC_CODE_MAX) { bounds_ok = false; }
+        if (cndtr == 0u || cndtr > DAC_BUF_LEN)       { bounds_ok = false; }
+        if (cndtr != prev_cndtr) {
+            cndtr_moves++;
+            prev_cndtr = cndtr;
+        }
+    }
+
+    dac_out_status_t during;
+    dac_out_get_status(&during);
+
+    sample_clock_stop();
+    dac_out_stop();
+    uint16_t parked_dor = (uint16_t)(DAC1->DOR1 & DAC_DOR1_DACC1DOR);
+
+    bool ok = hfsel_ok
+           && during.ready
+           && !during.underrun
+           && !during.dma_err
+           && bounds_ok
+           && (cndtr_moves >= 64u)
+           && (min_dor < (uint16_t)(DAC_MID - 1000))
+           && (max_dor > (uint16_t)(DAC_MID + 1000))
+           && (parked_dor == (uint16_t)DAC_MID);
+
+    tlm_printf("dac check %s: HFSEL=%lu RDY=%u UDR=%u TEIF2=%u moves=%lu dor=%u..%u parked=%u\n",
+               ok ? "PASS" : "FAIL",
+               (unsigned long)hfsel,
+               during.ready ? 1u : 0u, during.underrun ? 1u : 0u, during.dma_err ? 1u : 0u,
+               (unsigned long)cndtr_moves,
+               (unsigned)min_dor, (unsigned)max_dor, (unsigned)parked_dor);
+}
+
+/* dac [start [hz [amp]] | k <1..63> [amp] | stop | check]:
+ * Stage B4 standalone buffered DAC excitation on PA4 (D25 note, D26, D30, D43). */
+static void cmd_dac(int argc, char **argv)
+{
+    if (argc < 2) {
+        print_dac_status();
+        return;
+    }
+    if (argv[1][0] == 'c') {
+        dac_run_self_check();
+        return;
+    }
+    if (argv[1][0] == 's' && argv[1][1] == 't' && argv[1][2] == 'o') {
+        sample_clock_stop();
+        dac_out_stop();
+        print_dac_status();
+        return;
+    }
+
+    uint32_t k = 1u;
+    int32_t  amp = DAC_AMP;
+    int      amp_arg = 0;
+
+    if (argv[1][0] == 's' && argv[1][1] == 't' && argv[1][2] == 'a') {
+        if (argc >= 3) {
+            uint32_t hz = 0u;
+            if (!parse_u32(argv[2], &hz)) {
+                tlm_printf("bad frequency '%s'\n", argv[2]);
+                return;
+            }
+            k = dac_b4_nearest_k(hz, sample_clock_expected_hz());
+        }
+        amp_arg = 3;
+    } else if (argv[1][0] == 'k' && argv[1][1] == '\0') {
+        if (argc < 3 || !parse_u32(argv[2], &k) || k < DAC_B4_K_MIN || k > DAC_B4_K_MAX) {
+            tlm_printf("usage: dac k <1..63> [amp]\n");
+            return;
+        }
+        amp_arg = 3;
+    } else {
+        tlm_printf("usage: dac [start [hz [amp]] | k <1..63> [amp] | stop | check]\n");
+        return;
+    }
+
+    if (argc > amp_arg) {
+        uint32_t amp_u = 0u;
+        if (!parse_u32(argv[amp_arg], &amp_u) || amp_u > DAC_CODE_MAX
+            || !dac_amp_ok((int32_t)amp_u)) {
+            tlm_printf("bad amplitude '%s' (allowed 0..%d codes)\n",
+                       argv[amp_arg], DAC_CODE_MAX - DAC_MID);
+            return;
+        }
+        amp = (int32_t)amp_u;
+    }
+
+    if (!dac_out_start_periodic(k, amp)) {
+        tlm_printf("dac start failed\n");
+        return;
+    }
+    print_dac_status();
+}
+
 static const tlm_cmd_t k_app_cmds[] = {
-    { "*idn?", "identify: maker, model, serial, firmware", cmd_idn   },
-    { "clock", "clock tree status and register read-back",  cmd_clock },
-    { "fault", "fault [test]  reset cause, last hard fault", cmd_fault },
-    { "loop",  "loop [reset]  main-loop pass statistics",   cmd_loop  },
+    { "*idn?",  "identify: maker, model, serial, firmware",    cmd_idn    },
+    { "clock",  "clock tree status and register read-back",    cmd_clock  },
+    { "cordic", "CORDIC q1.31 sin/cos hardware self-check",    cmd_cordic },
+    { "dac",    "dac [start [hz [amp]] | k <1..63> [amp] | stop | check]  PA4 sine", cmd_dac },
+    { "fault",  "fault [test]  reset cause, last hard fault",  cmd_fault  },
+    { "loop",   "loop [reset]  main-loop pass statistics",     cmd_loop   },
     { "sample", "sample [start|stop]  TIM2 sample clock on PB10", cmd_sample },
-    { "reset", "reboot the MCU",                            cmd_reset },
+    { "reset",  "reboot the MCU",                              cmd_reset  },
 };
 
 /* Periodic status line (console mode stream, or the "status" command). */
@@ -198,9 +380,11 @@ static void console_init(void)
  * ------------------------------------------------------------------------ */
 
 static const mot_device_t k_devices[] = {
-    { "console",   console_init,   tlm_poll       },
-    { "sample",    sample_clock_init, NULL       },
-    { "heartbeat", heartbeat_init, heartbeat_poll },
+    { "console",   console_init,      tlm_poll       },
+    { "cordic",    cordic_init,       NULL           },
+    { "sample",    sample_clock_init, NULL           },
+    { "dac",       dac_out_init,      NULL           },
+    { "heartbeat", heartbeat_init,    heartbeat_poll },
 };
 
 int main(void)
