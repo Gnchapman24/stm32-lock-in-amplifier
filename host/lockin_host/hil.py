@@ -123,7 +123,7 @@ def run_hil(
         if reboot_wait_s > 0:
             time.sleep(reboot_wait_s)
 
-    pytest_cmd = [sys.executable, "-m", "pytest", "-v", "--hw", "tests/hw"]
+    pytest_cmd = [sys.executable, "-m", "pytest", "-v", "--no-header", "--hw", "tests/hw"]
     if require_counter:
         pytest_cmd.append("--require-counter")
     proc = subprocess.run(

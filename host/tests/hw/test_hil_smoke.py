@@ -61,7 +61,8 @@ def test_sample_clock_via_counter(hw_console: HostConsole, counter_port: str) ->
     """Verify 100 kHz TIM2 sample clock on PB10 using the Arduino UNO counter."""
     hw_console.command("sample start")
     try:
-        readings = read_frequency(port=counter_port, timeout=6.0, samples=1)
+        # Discard the first reading in case it straddled sample-start or came from a stale buffer.
+        readings = read_frequency(port=counter_port, timeout=7.0, samples=1, discard=1)
         assert len(readings) == 1
         # Allow +-0.5% for UNO ceramic resonator temperature drift.
         assert 99500.0 <= readings[0].f_cal_hz <= 100500.0, readings[0].raw_line

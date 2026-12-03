@@ -61,6 +61,16 @@ def test_read_frequency_skips_banner_and_noise() -> None:
     assert readings[1].f_cal_hz == pytest.approx(99999.2)
 
 
+def test_read_frequency_discards_stale_first_gate() -> None:
+    ser = FakeCounterSerial([
+        b"edges=0  f_raw=0.0 Hz  f_cal=0.0 Hz\r\n",
+        b"edges=100091  f_raw=100090.6 Hz  f_cal=99998.8 Hz\r\n",
+    ])
+    readings = read_frequency_from_serial(ser, timeout=0.5, samples=1, discard=1)
+    assert len(readings) == 1
+    assert readings[0].f_cal_hz == pytest.approx(99998.8)
+
+
 def test_read_frequency_times_out() -> None:
     ser = FakeCounterSerial([b"freq counter ready: input on D5\r\n"])
     with pytest.raises(CounterTimeoutError):

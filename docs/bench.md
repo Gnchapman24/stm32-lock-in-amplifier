@@ -8,21 +8,22 @@ a `HW-REQUEST` (`AGENTS.md §6`) before an agent assumes it is connected.
 
 | STM32 pin | Arduino / Morpho | Function (Decision) | Series protection | Connected to | Direction & "must not drive" rule |
 |---|---|---|---|---|---|
-| `PA4` | `A2` | `DAC1_OUT1` excitation (D26, D30, D43) | 470 Ω–1 kΩ per leg | `PA0 (A0)` and `PA1 (A1)` | Analog DAC output (0..3.3 V). Never short directly to `PA0`/`PA1` without series resistors. |
-| `PA0` | `A0` / CN7-28 | `ADC1_IN1` CH1 loopback (D26, D39) | via `PA4` leg (470 Ω–1 kΩ) | `PA4 (A2)` | **Must remain analog input** — never configure as push-pull output while wired to `PA4`. Not 5 V-tolerant (`TT_a`). |
-| `PA1` | `A1` / CN7-30 | `ADC2_IN2` CH2 loopback (D26, D39) | via `PA4` leg (470 Ω–1 kΩ) | `PA4 (A2)` | **Must remain analog input** — never configure as push-pull output while wired to `PA4`. Not 5 V-tolerant (`TT_a`). |
-| `PB10` | `D6` | `TIM2_CH3` 100 kHz sample clock (D27, D43) | 1 kΩ–4.7 kΩ | Arduino UNO `D5` (`T1`) | STM32 AF1 output (3.3 V) → UNO `D5` input (`pinMode(5, INPUT)`). UNO must never drive `D5` as an output. |
+| `PA4` | `A2` | `DAC1_OUT1` excitation (D26, D30, D43) | 1.1 kΩ | `PA0 (A0)` and `PA1 (A1)` | Analog DAC output (0..3.3 V). Never short directly to `PA0`/`PA1` without series protection. |
+| `PA0` | `A0` / CN7-28 | `ADC1_IN1` CH1 loopback (D26, D39) | via 1.1 kΩ from `PA4` | `PA4 (A2)` | **Must remain analog input** — never configure as push-pull output while wired to `PA4`. Not 5 V-tolerant (`TT_a`). |
+| `PA1` | `A1` / CN7-30 | `ADC2_IN2` CH2 loopback (D26, D39) | via 1.1 kΩ from `PA4` | `PA4 (A2)` | **Must remain analog input** — never configure as push-pull output while wired to `PA4`. Not 5 V-tolerant (`TT_a`). |
+| `PB10` | `D6` | `TIM2_CH3` 100 kHz sample clock (D27, D43) | 1.5 kΩ | Arduino UNO `D5` (`T1`) | STM32 AF1 output (3.3 V) → UNO `D5` input (`pinMode(5, INPUT)`). UNO must never drive `D5` as an output. |
 | `GND` | `GND` | Common ground reference | direct | Arduino UNO `GND` | Required whenever the UNO counter is connected. |
 
 ### Why the series resistors are required
-- **Loopback (`PA4 → R → PA0`, `PA4 → R → PA1`, 470 Ω–1 kΩ):** Limits fault current to
-  ≤ 3.3–7 mA if a firmware bug ever configures `PA0` or `PA1` as a push-pull output against
-  the buffered DAC on `PA4`. A 1 kΩ series resistor stays well within D29's `< 4.7 kΩ` ADC
-  source-impedance budget at 100 kS/s.
-- **Counter (`PB10 → R → UNO D5`, 1 kΩ–4.7 kΩ):** `PB10` is 5 V-tolerant (`FT`) while VDD
-  is present, and the UNO runs at 5 V (`V_IH ≥ 3.0 V` at 5 V, so 3.3 V reads HIGH). The
-  series resistor protects both MCUs against accidental output contention or back-powering
-  if the Nucleo is unpowered while the UNO is plugged in.
+- **Loopback (`PA4 → 1.1 kΩ → PA0 & PA1`):** Limits fault current to ≤ 3.0 mA if a
+  firmware bug ever configures `PA0` or `PA1` as a push-pull output against the buffered
+  DAC on `PA4`. 1.1 kΩ stays well within D29's `< 4.7 kΩ` ADC source-impedance budget at
+  100 kS/s. (Note: `PA0` and `PA1` share the node after the 1.1 kΩ resistor, so neither
+  pin may ever be driven as a digital output.)
+- **Counter (`PB10 → 1.5 kΩ → UNO D5`):** `PB10` is 5 V-tolerant (`FT`) while VDD is
+  present, and the UNO runs at 5 V (`V_IH ≥ 3.0 V` at 5 V, so 3.3 V reads HIGH). The
+  1.5 kΩ series resistor protects both MCUs against accidental output contention or
+  back-powering if the Nucleo is unpowered while the UNO is plugged in.
 
 ## 2. Unwired debug pins (probe on demand via `HW-REQUEST`)
 
