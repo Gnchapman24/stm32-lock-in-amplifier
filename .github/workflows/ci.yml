@@ -76,3 +76,28 @@ jobs:
             firmware/build/target/lockin.elf
             firmware/build/target/lockin.hex
             firmware/build/target/lockin.map
+
+  host:
+    name: Host CLI (py${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+    defaults:
+      run:
+        working-directory: host
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: host/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Unit tests (hardware-free)
+        run: pytest -q -m "not hw"

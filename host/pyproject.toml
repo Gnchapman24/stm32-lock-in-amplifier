@@ -1,0 +1,15 @@
+[project]
+name = "lockin-host"
+version = "0.1.0"
+description = "Host serial CLI, frequency counter reader, and safe flash wrapper for the STM32 lock-in amplifier"
+requires-python = ">=3.11"
+dependencies = [
+    "pyserial>=3.5",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = [
+    "hw: hardware-in-the-loop tests requiring a connected NUCLEO-G474RE",
+]
