@@ -60,20 +60,22 @@ def read_frequency_from_serial(
     timeout: float = 5.0,
     samples: int = 1,
     discard: int = 0,
+    min_elapsed_s: float = 0.0,
 ) -> list[CounterReading]:
     """Read `samples` calibrated frequency lines from an open SerialLike port.
 
     Opening an Arduino UNO on Windows pulses DTR and resets the MCU (~1.5 s
     bootloader + 1 s measurement gate), so default timeout is 5.0 s and boot
-    banner lines are skipped automatically. Set `discard=1` after changing the
-    measured signal so any in-progress gate or stale buffered line is ignored.
+    banner lines are skipped automatically. Set `discard=1` or `min_elapsed_s=1.1`
+    after changing the measured signal so any stale or partial gate is ignored.
     """
     if samples < 1:
         raise ValueError("samples must be >= 1")
     if discard < 0:
         raise ValueError("discard must be >= 0")
 
-    deadline = time.monotonic() + timeout
+    t_start = time.monotonic()
+    deadline = t_start + timeout
     readings: list[CounterReading] = []
     discarded = 0
 
@@ -84,6 +86,8 @@ def read_frequency_from_serial(
         line = raw.decode("utf-8", errors="replace").strip()
         parsed = parse_counter_line(line)
         if parsed is not None:
+            if (time.monotonic() - t_start) < min_elapsed_s:
+                continue
             if discarded < discard:
                 discarded += 1
                 continue
@@ -103,6 +107,7 @@ def read_frequency(
     timeout: float = 5.0,
     samples: int = 1,
     discard: int = 0,
+    min_elapsed_s: float = 0.0,
 ) -> list[CounterReading]:
     """Open the Arduino counter port and return calibrated frequency readings."""
     import serial
@@ -114,6 +119,12 @@ def read_frequency(
     )
     try:
         ser.reset_input_buffer()
-        return read_frequency_from_serial(ser, timeout=timeout, samples=samples, discard=discard)
+        return read_frequency_from_serial(
+            ser,
+            timeout=timeout,
+            samples=samples,
+            discard=discard,
+            min_elapsed_s=min_elapsed_s,
+        )
     finally:
         ser.close()
