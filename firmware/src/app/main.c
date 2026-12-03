@@ -20,6 +20,7 @@
 #include "serial_port.h"
 #include "mot.h"
 #include "telemetry.h"
+#include "fw_version.h"
 
 #ifndef FW_VERSION
 #define FW_VERSION "unknown"
