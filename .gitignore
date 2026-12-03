@@ -16,3 +16,8 @@ Session *
 
 # Firmware build output (later phases)
 build/
+
+# Agent board lock & local machine/bench config (AGENTS.md §5, §8)
+.board-lock
+.bench.local.toml
+CMakeUserPresets.json
