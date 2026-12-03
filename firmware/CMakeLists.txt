@@ -43,16 +43,15 @@ if(CMAKE_CROSSCOMPILING)
     option(LOCKIN_USE_HSE "Clock the PLL from the 24 MHz HSE crystal (OFF = HSI16, D19)" ON)
     option(LOCKIN_NO_PLL  "Bring-up: stay on HSI16 at 16 MHz, never start the PLL" OFF)
 
-    # Firmware version from git, fixed at configure time (re-run cmake to update).
-    execute_process(
-        COMMAND git describe --always --dirty --tags
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        OUTPUT_VARIABLE FW_VERSION
-        OUTPUT_STRIP_TRAILING_WHITESPACE
-        ERROR_QUIET)
-    if(NOT FW_VERSION)
-        set(FW_VERSION "unknown")
-    endif()
+    # Firmware version from git, refreshed at build time (rewrites header only on change).
+    set(FW_VERSION_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/fw_version.h")
+    add_custom_target(fw_version ALL
+        COMMAND ${CMAKE_COMMAND}
+            -DSRC_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+            -DOUT_FILE=${FW_VERSION_HEADER}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/gen_version.cmake
+        BYPRODUCTS ${FW_VERSION_HEADER}
+        COMMENT "Updating fw_version.h")
 
     set(TP ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
     set(LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/linker/stm32g474re_flash.ld)
@@ -88,10 +87,12 @@ if(CMAKE_CROSSCOMPILING)
         src/app/telemetry.c
     )
     set_target_properties(lockin PROPERTIES SUFFIX ".elf")
-    target_include_directories(lockin PRIVATE src/lib src/bsp src/app)
+    add_dependencies(lockin fw_version)
+    target_include_directories(lockin PRIVATE
+        src/lib src/bsp src/app
+        ${CMAKE_CURRENT_BINARY_DIR}/generated)
     target_compile_options(lockin PRIVATE ${LOCKIN_WARNINGS})
     target_compile_definitions(lockin PRIVATE
-        FW_VERSION="${FW_VERSION}"
         LOCKIN_USE_HSE=$<BOOL:${LOCKIN_USE_HSE}>
         LOCKIN_NO_PLL=$<BOOL:${LOCKIN_NO_PLL}>
     )
@@ -118,12 +119,17 @@ if(CMAKE_CROSSCOMPILING)
     find_program(STM32_PROGRAMMER_CLI STM32_Programmer_CLI
         HINTS ${_cubeide_programmers}
         DOC "Path to STM32_Programmer_CLI (used by the flash target)")
+    set(LOCKIN_STLINK_SN "" CACHE STRING "Optional ST-LINK USB serial number for flash target")
     if(STM32_PROGRAMMER_CLI)
+        set(_swd_connect port=SWD mode=UR)
+        if(LOCKIN_STLINK_SN)
+            list(APPEND _swd_connect "sn=${LOCKIN_STLINK_SN}")
+        endif()
         add_custom_target(flash
-            COMMAND ${STM32_PROGRAMMER_CLI} -c port=SWD -w $<TARGET_FILE:lockin> -v -rst
+            COMMAND ${STM32_PROGRAMMER_CLI} -c ${_swd_connect} -w $<TARGET_FILE:lockin> -v -rst
             DEPENDS lockin
             USES_TERMINAL
-            COMMENT "Programming the Nucleo over SWD")
+            COMMENT "Programming the Nucleo over SWD (connect under reset)")
     else()
         message(STATUS "STM32_Programmer_CLI not found: no 'flash' target "
                        "(set -DSTM32_PROGRAMMER_CLI=<path>)")

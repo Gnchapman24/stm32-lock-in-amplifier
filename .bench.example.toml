@@ -1,0 +1,15 @@
+# Local bench configuration — copy to .bench.local.toml (gitignored).
+# Never commit real USB serial numbers or machine-specific paths (AGENTS.md §8).
+
+[stlink]
+serial = ""          # ST-LINK USB serial number (optional; auto-detects if empty)
+port = ""            # Override COM port (optional; auto-detected from VID/PID + serial)
+baud = 921600
+
+[counter]
+port = ""            # Arduino UNO COM port (optional; auto-detected by VID/PID)
+serial = ""          # Arduino UNO USB serial number (optional)
+baud = 115200
+
+[tools]
+stm32_programmer_cli = ""  # Optional explicit path to STM32_Programmer_CLI.exe

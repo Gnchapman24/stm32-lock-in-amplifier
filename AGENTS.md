@@ -17,13 +17,13 @@ bit-exactly against those vectors on the PC. Design rationale lives in
 
 The user allows agents to work largely on their own. In exchange:
 
-- **Never work on `main`.** Work on a branch named `mfbt/<short-topic>`, branched from the
+- **Never work on `main`.** Work on a branch named `mfbt-<short-topic>`, branched from the
   `mfbt` integration branch (unless the user names another integration branch).
 - **Never rewrite published history.** No `push --force`, no deleting or moving tags,
   no rebasing branches that exist on `origin`.
 - **The rollback point is tag `pre-mfbt`.** Never move or delete it.
 - **Commit small and often.** One logical step per commit, message says *what* and *why*,
-  and each commit builds and passes the tests in §4. Push your `mfbt/*` branch at the
+  and each commit builds and passes the tests in §4. Push your `mfbt-*` branch at the
   end of each work block so progress is visible.
 - **Open a PR per completed block** (e.g. one roadmap item) into the integration branch,
   with a short summary: what changed, what was verified (host / hardware), what is open.
