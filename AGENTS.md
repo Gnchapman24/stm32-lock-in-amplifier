@@ -28,6 +28,13 @@ The user allows agents to work largely on their own. In exchange:
 - **Open a PR per completed block** (e.g. one roadmap item) into the integration branch,
   with a short summary: what changed, what was verified (host / hardware), what is open.
   Never merge PRs yourself and never enable auto-merge.
+- **Don't wait for merges: stack.** The user merges in batches, not per PR. Branch the next
+  block from the previous unmerged `mfbt-*` branch and target its PR at that branch. State
+  the stack order in each PR description.
+- **Report once a day, not per PR.** Don't ask for review of individual PRs. Send one daily
+  summary: PRs ready to merge (in stack order), what was verified on hardware, decisions or
+  hands-on help needed, anything surprising. Contact the user between summaries only when
+  you are blocked under §3.
 - **Keep CI green.** If a change breaks CI, fixing it comes before new work.
 
 ## 3. Stop and ask the user when
