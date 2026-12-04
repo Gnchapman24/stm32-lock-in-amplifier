@@ -16,6 +16,7 @@
 #include "dac_out.h"
 #include "fault.h"
 #include "gpio.h"
+#include "lockin_app.h"
 #include "parse.h"
 #include "tick.h"
 #include "sample_clock.h"
@@ -498,12 +499,21 @@ static void cmd_adc(int argc, char **argv)
 static const tlm_cmd_t k_app_cmds[] = {
     { "*idn?",  "identify: maker, model, serial, firmware",    cmd_idn    },
     { "adc",    "adc [start [hz [amp]] | stop | check]  dual ADC+DAC DMA", cmd_adc },
+    { "alpha",  "alpha <alpha_q31>  lock-in IIR coefficient (D10)", lockin_app_cmd_alpha },
     { "capture", "capture [k [amp]] | check  binary burst (host mode)", capture_cmd },
     { "clock",  "clock tree status and register read-back",    cmd_clock  },
     { "cordic", "CORDIC q1.31 sin/cos hardware self-check",    cmd_cordic },
+    { "decim",  "decim <1..64>  lock-in boxcar decimation (power of two)", lockin_app_cmd_decim },
     { "dac",    "dac [start [hz [amp]] | k <1..63> [amp] | stop | check]  PA4 sine", cmd_dac },
+    { "freq",   "freq [hz[.mHz] [amp] | stop]  excite PA4 and run the lock-in", lockin_app_cmd_freq },
+    { "harm",   "harm <k>  demodulate at k * f", lockin_app_cmd_harm },
     { "fault",  "fault [test]  reset cause, last hard fault",  cmd_fault  },
+    { "meas?",  "lock-in R, theta, Vrms per channel and H = Z2/Z1", lockin_app_cmd_meas },
+    { "order",  "order <1..4>  lock-in IIR poles", lockin_app_cmd_order },
+    { "ref?",   "ref? [0..3]  ISR CORDIC reference block (D12 check)", lockin_app_cmd_ref },
+    { "reflag", "reflag <0|1>  reference lag in samples (D43; 1 = compensated)", lockin_app_cmd_reflag },
     { "loop",   "loop [reset]  main-loop pass statistics",     cmd_loop   },
+    { "sync",   "sync <on|off>  lock-in sync filter (f <= fs/50)", lockin_app_cmd_sync },
     { "sample", "sample [start|stop]  TIM2 sample clock on PB10", cmd_sample },
     { "reset",  "reboot the MCU",                              cmd_reset  },
 };

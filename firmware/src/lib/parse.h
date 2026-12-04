@@ -53,4 +53,70 @@ static inline bool parse_u32(const char *str, uint32_t *out)
     return true;
 }
 
+/* Parse a non-negative decimal with up to three fraction digits ("1000",
+ * "1000.5", "0.125", "12.") into thousandths (*out = value * 1000). Hex,
+ * signs, whitespace, more than three fraction digits, and results above
+ * UINT32_MAX are rejected. Used for frequencies in Hz -> mHz. */
+static inline bool parse_milli(const char *str, uint32_t *out)
+{
+    if (str == NULL || out == NULL || *str == '\0') {
+        return false;
+    }
+    uint64_t acc = 0u;
+    unsigned ndig = 0u, nfrac = 0u;
+    bool dot = false;
+    for (const char *p = str; *p != '\0'; p++) {
+        char c = *p;
+        if (c == '.' && !dot) {
+            dot = true;
+            continue;
+        }
+        if (c < '0' || c > '9') {
+            return false;
+        }
+        if (dot) {
+            if (++nfrac > 3u) {
+                return false;
+            }
+        }
+        ndig++;
+        acc = acc * 10u + (uint64_t)(c - '0');
+        if (acc > UINT32_MAX) {
+            return false;
+        }
+    }
+    if (ndig == 0u) {
+        return false;
+    }
+    for (; nfrac < 3u; nfrac++) {
+        acc *= 10u;
+    }
+    if (acc > UINT32_MAX) {
+        return false;
+    }
+    *out = (uint32_t)acc;
+    return true;
+}
+
+/* Parse "1"/"on" -> true and "0"/"off" -> false (case-insensitive). */
+static inline bool parse_bool(const char *str, bool *out)
+{
+    if (str == NULL || out == NULL) {
+        return false;
+    }
+    char a = str[0], b = (a != '\0') ? str[1] : '\0', c = (b != '\0') ? str[2] : '\0';
+    a = (char)(a | 0x20); b = (char)(b | 0x20); c = (char)(c | 0x20);
+    if ((str[0] == '1' && str[1] == '\0')
+        || (a == 'o' && b == 'n' && str[2] == '\0')) {
+        *out = true;
+        return true;
+    }
+    if ((str[0] == '0' && str[1] == '\0')
+        || (a == 'o' && b == 'f' && c == 'f' && str[2] != '\0' && str[3] == '\0')) {
+        *out = false;
+        return true;
+    }
+    return false;
+}
+
 #endif /* PARSE_H */

@@ -32,7 +32,7 @@ and fixed-point rules live in [`../sim/Q31-RULES.md`](../sim/Q31-RULES.md).
 - **Done (HIL-verified 2026-12-04, `results/phase1/capture/`):** D35 little-endian 60-byte versioned header (`src/lib/capture_frame.c`, host-tested), hardware CRC unit as zlib CRC-32 (`src/bsp/crc_hw.c`, self-test vs `crc32_update()` at boot and via `capture check`), 8192-pair packed payload + `~CRC->DR` trailer, streamed from `capture_poll()` in `serial_tx_free()`-bounded chunks after a `#CAPTURE <n>` line (host mode only, console input held while a frame is in flight).
 - **Done:** `python -m lockin_host capture` + `lockin_host/capture.py` verify `zlib.crc32`, unpack `CH1`/`CH2`, and compute THD/SNR/ENOB, DAC-to-ADC delay and inter-channel skew; `--hw` tests in `host/tests/hw/test_hil_capture.py`. Measured at 1001 Hz: THD ≈ −65.5 dB, SNR ≈ 61.5 dB, delay = 10.0 µs (one sample, DAC DHR→DOR pipeline), skew 1–3 ns.
 - **Open:** record the 48 MS/s logic-analyzer timing capture (`PB10` sample/ADC edge, `PA9` ISR busy, `PA2` LPUART1 TX) into `results/phase1/` (needs a HW-REQUEST for probes).
-- **Open:** account for the measured one-sample DAC→ADC offset in the Phase 2 phase reference (D43 NCO-lead wording); mark D35 *Implemented* in `decisions.md`.
+- **Done (2026-12-04):** the one-sample DAC→ADC offset is compensated in the Phase 2 demodulation reference (D43 note, user decision); D35 marked *Implemented*.
 
 ### 3. Phase 2 — Bit-Exact Q31 Lock-In DSP in Firmware
 
@@ -45,6 +45,7 @@ and fixed-point rules live in [`../sim/Q31-RULES.md`](../sim/Q31-RULES.md).
    - Demodulate `CH1` and `CH2` against the shared CORDIC `sin(k·phase)` / `cos(k·phase)` reference inside the DMA ISR, publishing decimated `(X₁, Y₁, X₂, Y₂)` snapshots lock-free to the main loop.
    - Compute `R, θ`, Volts RMS, and complex ratio `H = Z₂ / Z₁` in float on the Cortex-M4F in the main loop (`meas`), formatted with integer-scaled output (no `-u _printf_float`, D42).
    - Add SCPI-style configuration commands (`freq`, `harm`, `decim`, `sync`, `alpha`, `order`, `meas?`) and verify hardware CORDIC + loopback accuracy against Phase 0 predictions.
+   - **Done (HIL-verified 2026-12-04, `results/phase2/`):** `src/lib/lockin.c` (bit-exact vs all sim vectors), seqlock snapshot, `meas?` / `ref?` and the config commands (plus `reflag` for the D43 compensation). Loopback: |H| = 0.99992 / 0.99983 and angle(H) < 0.002° at 1 / 10 kHz, R within 0.015 % of the DAC prediction, θ within 0.005° of 0 (−36.00° at 10 kHz without the lag), CORDIC reference ≤ 2909 LSB from the model (D12 limit 4096). ISR max 108 µs default, 261 µs worst case (M = 1, 4 poles) of 640 µs; `--hw` 33/33.
 
 ### 4. Phase 3 & Phase 4 — Analog Front-End & Bode / Impedance Analyzer
 
