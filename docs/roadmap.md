@@ -40,6 +40,7 @@ and fixed-point rules live in [`../sim/Q31-RULES.md`](../sim/Q31-RULES.md).
    - `q31.h`: `q31_mul` (round-half-up + `__SSAT` / portable fallback on host), `q31_adc_from_code` (`(code - 2048) << 19`), `q31_shr_round`, `q31_div_round`.
    - `demod.h/.c`: mixer (`mix_i`, `mix_q`), power-of-two boxcar (`M ∈ {1..64}`), streaming sync filter (exact state machine from `sim/Q31-RULES.md` §7), and 1–4 pole Q62 wide-state IIR (`s += (int64_t)alpha * e`).
    - Host C tests (`firmware/tests/test_q31.c`, `test_demod.c`, `test_pipeline.c`): feed `adc.bin`, `phase.bin`, `sin.bin`, `cos.bin` from **every** pipeline case in `sim/vectors/` (`basic_1k`, `sync_1030`, `harm2_order4`, `clip_edge`, `q31_edges`) in `B = 64` blocks under ASan + UBSan and assert **0 bit mismatches** across `x_in`, `mix_i/q`, `dec_i/q`, and `x/y`.
+   - **Done (host-tested, 2026-12-04):** 0 bit mismatches on all 7 stages × 5 cases, B = 64 blocks, native + ASan/UBSan; target build clean (library not yet called by the ISR); `--hw` regression 13/13 after flashing. Details: `results/phase2/README.md`.
 2. **Integrate two-channel lock-in into DMA ISR + main-loop measurement device (D3, D14, D16, D42):**
    - Demodulate `CH1` and `CH2` against the shared CORDIC `sin(k·phase)` / `cos(k·phase)` reference inside the DMA ISR, publishing decimated `(X₁, Y₁, X₂, Y₂)` snapshots lock-free to the main loop.
    - Compute `R, θ`, Volts RMS, and complex ratio `H = Z₂ / Z₁` in float on the Cortex-M4F in the main loop (`meas`), formatted with integer-scaled output (no `-u _printf_float`, D42).
