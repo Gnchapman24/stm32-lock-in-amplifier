@@ -5,6 +5,7 @@
  * chain (TIM2, DAC, ADC, DMA) and burst capture are added as further devices
  * in later stages.
  */
+#include "adc_in.h"
 #include "board.h"
 #include "clock.h"
 #include "cordic.h"
@@ -336,8 +337,166 @@ static void cmd_dac(int argc, char **argv)
     print_dac_status();
 }
 
+static void print_adc_status(void)
+{
+    adc_in_stats_t a;
+    adc_in_get_stats(&a);
+    uint32_t cyc_per_us = SystemCoreClock / 1000000u;
+
+    tlm_printf("adc %s: blocks=%lu  delta=0x%08lX  amp=%ld  isr=%lu..%lu cyc (max %lu us)\n",
+               a.running ? "running" : "stopped",
+               (unsigned long)a.blocks,
+               (unsigned long)a.delta,
+               (long)a.amp,
+               (unsigned long)a.isr_min_cyc,
+               (unsigned long)a.isr_max_cyc,
+               (unsigned long)(cyc_per_us != 0u ? a.isr_max_cyc / cyc_per_us : 0u));
+    tlm_printf("  d23: alt=%lu ovr=%lu cndtr=%lu dma=%lu udr=%lu\n",
+               (unsigned long)a.alt_err,
+               (unsigned long)a.adc_ovr,
+               (unsigned long)a.cndtr_err,
+               (unsigned long)a.dma_err,
+               (unsigned long)a.dac_udr);
+    tlm_printf("  ch1=%u..%u (last %u)  ch2=%u..%u (last %u)  max_diff=%u\n",
+               (unsigned)a.ch1_min, (unsigned)a.ch1_max, (unsigned)a.last_ch1,
+               (unsigned)a.ch2_min, (unsigned)a.ch2_max, (unsigned)a.last_ch2,
+               (unsigned)a.max_ch_diff);
+}
+
+static uint32_t delta_from_hz(uint32_t hz, uint32_t fs)
+{
+    if (fs == 0u) {
+        return 0u;
+    }
+    return (uint32_t)((((uint64_t)hz << 32) + (uint64_t)(fs / 2u)) / (uint64_t)fs);
+}
+
+static void adc_run_loopback_check(void)
+{
+    if (sample_clock_running()) {
+        tlm_printf("adc busy: stop sampling first\n");
+        return;
+    }
+    uint32_t delta = delta_from_hz(1000u, sample_clock_expected_hz());
+    if (!adc_in_start(delta, DAC_AMP)) {
+        tlm_printf("adc check FAIL: start failed\n");
+        return;
+    }
+
+    /* Observe 50 ms (~78 blocks of 64 samples = 50 cycles of 1 kHz sine). */
+    uint32_t t0 = millis();
+    while ((millis() - t0) < 50u) { }
+
+    adc_in_stats_t a;
+    adc_in_get_stats(&a);
+    adc_in_stop();
+
+    uint32_t cyc_per_us = SystemCoreClock / 1000000u;
+    bool ok = (a.blocks >= 50u)
+           && (a.alt_err == 0u)
+           && (a.adc_ovr == 0u)
+           && (a.cndtr_err == 0u)
+           && (a.dma_err == 0u)
+           && (a.dac_udr == 0u)
+           && (a.ch1_min < (uint16_t)(DAC_MID - 1000))
+           && (a.ch1_max > (uint16_t)(DAC_MID + 1000))
+           && (a.ch2_min < (uint16_t)(DAC_MID - 1000))
+           && (a.ch2_max > (uint16_t)(DAC_MID + 1000))
+           && (a.max_ch_diff <= 150u);
+
+    tlm_printf("adc check %s: blocks=%lu alt=%lu ovr=%lu cndtr=%lu udr=%lu isr_max=%lu cyc (%lu us)\n",
+               ok ? "PASS" : "FAIL",
+               (unsigned long)a.blocks,
+               (unsigned long)a.alt_err,
+               (unsigned long)a.adc_ovr,
+               (unsigned long)a.cndtr_err,
+               (unsigned long)a.dac_udr,
+               (unsigned long)a.isr_max_cyc,
+               (unsigned long)(cyc_per_us != 0u ? a.isr_max_cyc / cyc_per_us : 0u));
+    tlm_printf("  ch1=%u..%u  ch2=%u..%u  max_diff=%u  (ovr1=%lu ovr2=%lu)\n",
+               (unsigned)a.ch1_min, (unsigned)a.ch1_max,
+               (unsigned)a.ch2_min, (unsigned)a.ch2_max,
+               (unsigned)a.max_ch_diff,
+               (unsigned long)a.adc1_ovr, (unsigned long)a.adc2_ovr);
+    if (!ok) {
+        const uint32_t *buf = adc_in_buffer();
+        tlm_printf("  CCR=0x%08lX CFGR1=0x%08lX CFGR2=0x%08lX SMPR1_1=0x%08lX SMPR1_2=0x%08lX\n",
+                   (unsigned long)ADC12_COMMON->CCR,
+                   (unsigned long)ADC1->CFGR,
+                   (unsigned long)ADC2->CFGR,
+                   (unsigned long)ADC1->SMPR1,
+                   (unsigned long)ADC2->SMPR1);
+        /* Print first sample in buf[0..127] where |ch1 - ch2| > 50, plus neighbors. */
+        size_t bad = 128u;
+        for (size_t i = 0u; i < 128u; i++) {
+            uint16_t c1 = (uint16_t)(buf[i] & 0x0FFFu);
+            uint16_t c2 = (uint16_t)((buf[i] >> 16) & 0x0FFFu);
+            uint16_t d = (c1 >= c2) ? (uint16_t)(c1 - c2) : (uint16_t)(c2 - c1);
+            if (d > 50u) { bad = i; break; }
+        }
+        if (bad < 128u) {
+            size_t lo = (bad >= 1u) ? (bad - 1u) : 0u;
+            size_t hi = (bad + 2u < 128u) ? (bad + 2u) : 127u;
+            tlm_printf("  first_bad=%u:", (unsigned)bad);
+            for (size_t i = lo; i <= hi; i++) {
+                tlm_printf(" [%u]=(%u,%u)", (unsigned)i,
+                           (unsigned)(buf[i] & 0x0FFFu),
+                           (unsigned)((buf[i] >> 16) & 0x0FFFu));
+            }
+            tlm_printf("\n");
+        } else {
+            tlm_printf("  no diff>50 in final 128 samples; s0..2=(%u,%u) (%u,%u) (%u,%u)\n",
+                       (unsigned)(buf[0] & 0x0FFFu), (unsigned)((buf[0] >> 16) & 0x0FFFu),
+                       (unsigned)(buf[1] & 0x0FFFu), (unsigned)((buf[1] >> 16) & 0x0FFFu),
+                       (unsigned)(buf[2] & 0x0FFFu), (unsigned)((buf[2] >> 16) & 0x0FFFu));
+        }
+    }
+}
+
+static void cmd_adc(int argc, char **argv)
+{
+    if (argc < 2) {
+        print_adc_status();
+        return;
+    }
+    if (argv[1][0] == 'c') {
+        adc_run_loopback_check();
+        return;
+    }
+    if (argv[1][0] == 's' && argv[1][1] == 't' && argv[1][2] == 'o') {
+        adc_in_stop();
+        print_adc_status();
+        return;
+    }
+    if (argv[1][0] == 's' && argv[1][1] == 't' && argv[1][2] == 'a') {
+        uint32_t hz = 1000u;
+        int32_t  amp = DAC_AMP;
+        if (argc >= 3 && (!parse_u32(argv[2], &hz) || hz == 0u || hz >= (FS_HZ / 2u))) {
+            tlm_printf("bad frequency '%s'\n", argv[2]);
+            return;
+        }
+        if (argc >= 4) {
+            uint32_t amp_u = 0u;
+            if (!parse_u32(argv[3], &amp_u) || amp_u > DAC_CODE_MAX
+                || !dac_amp_ok((int32_t)amp_u)) {
+                tlm_printf("bad amplitude '%s'\n", argv[3]);
+                return;
+            }
+            amp = (int32_t)amp_u;
+        }
+        if (!adc_in_start(delta_from_hz(hz, sample_clock_expected_hz()), amp)) {
+            tlm_printf("adc start failed\n");
+            return;
+        }
+        print_adc_status();
+        return;
+    }
+    tlm_printf("usage: adc [start [hz [amp]] | stop | check]\n");
+}
+
 static const tlm_cmd_t k_app_cmds[] = {
     { "*idn?",  "identify: maker, model, serial, firmware",    cmd_idn    },
+    { "adc",    "adc [start [hz [amp]] | stop | check]  dual ADC+DAC DMA", cmd_adc },
     { "clock",  "clock tree status and register read-back",    cmd_clock  },
     { "cordic", "CORDIC q1.31 sin/cos hardware self-check",    cmd_cordic },
     { "dac",    "dac [start [hz [amp]] | k <1..63> [amp] | stop | check]  PA4 sine", cmd_dac },
@@ -385,6 +544,7 @@ static const mot_device_t k_devices[] = {
     { "cordic",    cordic_init,       NULL           },
     { "sample",    sample_clock_init, NULL           },
     { "dac",       dac_out_init,      NULL           },
+    { "adc",       adc_in_init,       NULL           },
     { "heartbeat", heartbeat_init,    heartbeat_poll },
 };
 

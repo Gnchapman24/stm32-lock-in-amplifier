@@ -85,7 +85,7 @@ def _collect_snapshots(timeout: float = 2.0) -> dict[str, list[str]]:
         serial_number=cfg.stlink_serial,
         explicit_port=cfg.stlink_port,
     )
-    cmds = ["*IDN?", "clock", "fault", "cordic", "dac check"]
+    cmds = ["*IDN?", "clock", "fault", "cordic", "dac check", "adc check"]
     out: dict[str, list[str]] = {}
     with BoardLock(owner="lockin_host.hil"):
         with HostConsole.open(port=port, baud=cfg.stlink_baud, timeout=timeout) as con:

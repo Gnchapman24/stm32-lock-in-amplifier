@@ -42,6 +42,16 @@ void dac_out_init(void);
  * the TIM2 sample clock last. Returns false if k or amp is out of range. */
 bool dac_out_start_periodic(uint32_t k, int32_t amp);
 
+/* Stage C streaming arm: preload all 128 samples for arbitrary NCO increment
+ * delta starting at phase0, arm DMA1_Channel2 + DAC1 trigger, and leave TIM2
+ * stopped so the caller can arm ADC1+ADC2 before calling sample_clock_start(). */
+bool dac_out_arm_stream(uint32_t delta, uint32_t phase0, int32_t amp);
+
+/* Refill one inactive half (half = 0 or 1, 64 samples) of the DAC DMA buffer
+ * from the DMA1_Channel1 ISR (D25, D42, D43). */
+void dac_out_refill_half_isr(uint8_t half, uint32_t phase_start,
+                             uint32_t delta, int32_t amp);
+
 /* Disarm DAC trigger + DMA and park PA4 at DAC_MID (2048). Caller stops TIM2
  * beforehand (or via sample_clock_stop()) when shutting down the clock. */
 void dac_out_stop(void);

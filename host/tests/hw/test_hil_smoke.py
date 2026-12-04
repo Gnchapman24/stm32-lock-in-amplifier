@@ -57,12 +57,22 @@ def test_dac_self_check(hw_console: HostConsole) -> None:
     assert "TEIF2=0" in text
 
 
+def test_adc_dual_loopback(hw_console: HostConsole) -> None:
+    """Verify dual simultaneous ADC1+ADC2 DMA, D23 checks, and PA4->PA0/PA1 loopback."""
+    hw_console.command("adc stop")
+    text = "\n".join(hw_console.command("adc check"))
+    assert "adc check PASS" in text, text
+    assert "alt=0 ovr=0 cndtr=0 udr=0" in text, text
+
+
 def test_sample_clock_via_counter(hw_console: HostConsole, counter_port: str) -> None:
     """Verify 100 kHz TIM2 sample clock on PB10 using the Arduino UNO counter."""
     hw_console.command("sample start")
     try:
-        # Discard the first reading in case it straddled sample-start or came from a stale buffer.
-        readings = read_frequency(port=counter_port, timeout=7.0, samples=1, discard=1)
+        # Wait past any gate that straddled earlier tests + sample start (2 full 1 s gates).
+        readings = read_frequency(
+            port=counter_port, timeout=7.0, samples=1, min_elapsed_s=2.1
+        )
         assert len(readings) == 1
         # Allow +-0.5% for UNO ceramic resonator temperature drift.
         assert 99500.0 <= readings[0].f_cal_hz <= 100500.0, readings[0].raw_line

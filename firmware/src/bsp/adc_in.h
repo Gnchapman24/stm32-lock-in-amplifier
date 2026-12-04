@@ -1,0 +1,70 @@
+/*
+ * adc_in.h - dual simultaneous ADC1 + ADC2 with circular DMA and unified
+ *            DMA1_Channel1 ISR (decisions D3, D20, D23, D25, D26, D28, D29,
+ *            D31, D38, D39, D42, D43).
+ *
+ * Hardware path:
+ *   - CH1: PA0 (ADC1_IN1, Arduino A0, master)
+ *   - CH2: PA1 (ADC2_IN2, Arduino A1, slave)
+ *   - Synchronous HCLK/4 = 42.5 MHz clock, 92.5-cycle sampling time (2.18 us)
+ *   - Dual regular simultaneous mode, 32-bit packed CDR (CH1 low, CH2 high)
+ *   - Triggered on TIM2_CH2 rising edge (+5.00 us after DAC TRGO)
+ *   - DMA1_Channel1 / DMAMUX1_Channel0 circular 2*B (128) words, HT + TC IRQ
+ *     at NVIC priority IRQ_PRIO_DMA_ADC (2).
+ */
+#ifndef ADC_IN_H
+#define ADC_IN_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct {
+    bool     running;
+    uint32_t delta;
+    int32_t  amp;
+
+    /* Block count and D23 missed-deadline / error counters. */
+    uint32_t blocks;            /* 64-sample half-buffers processed */
+    uint32_t alt_err;           /* D23 check 1: HT/TC alternation faults */
+    uint32_t adc_ovr;           /* D23 check 2: ADC1 + ADC2 ISR.OVR events */
+    uint32_t adc1_ovr;          /* ADC1 ISR.OVR events */
+    uint32_t adc2_ovr;          /* ADC2 ISR.OVR events */
+    uint32_t cndtr_err;         /* D23 check 3: ADC or DAC CNDTR out-of-half */
+    uint32_t dma_err;           /* DMA1 TEIF1 transfer errors */
+    uint32_t dac_udr;           /* DAC1 DMAUDR1 underrun events */
+
+    /* DWT ISR execution timing (cycles, including LPUART1 pre-emption). */
+    uint32_t isr_min_cyc;
+    uint32_t isr_max_cyc;
+    uint32_t isr_last_cyc;
+
+    /* Live loopback / input diagnostics across the most recent blocks. */
+    uint16_t ch1_min;
+    uint16_t ch1_max;
+    uint16_t ch2_min;
+    uint16_t ch2_max;
+    uint16_t max_ch_diff;       /* max |CH1 - CH2| across simultaneous pairs */
+    uint16_t last_ch1;
+    uint16_t last_ch2;
+} adc_in_stats_t;
+
+/* Configure PA0/PA1, ADC12_COMMON (HCLK/4, dual simultaneous, circular MDMA),
+ * enable regulators, calibrate both ADCs, enable ADCs, and configure NVIC. */
+void adc_in_init(void);
+
+/* Arm DAC streaming (arbitrary NCO delta, amp codes) + dual ADC DMA + ADSTART,
+ * then start TIM2 last (D43). Returns false if amp is out of range. */
+bool adc_in_start(uint32_t delta, int32_t amp);
+
+/* Stop TIM2, stop ADC1/ADC2 conversions, disable DMA1_Channel1, and stop DAC. */
+void adc_in_stop(void);
+
+bool adc_in_running(void);
+
+/* Coherent snapshot of ISR counters and live ADC min/max/diff statistics. */
+void adc_in_get_stats(adc_in_stats_t *out);
+
+/* Read-only view of the 128-word packed CDR DMA buffer (for diagnostics). */
+const uint32_t *adc_in_buffer(void);
+
+#endif /* ADC_IN_H */

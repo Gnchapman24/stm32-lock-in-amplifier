@@ -73,6 +73,7 @@ if(CMAKE_CROSSCOMPILING)
 
     add_executable(lockin
         ${LIB_SOURCES}
+        src/bsp/adc_in.c
         src/bsp/clock.c
         src/bsp/cordic.c
         src/bsp/dac_out.c

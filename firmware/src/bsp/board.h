@@ -59,6 +59,23 @@ _Static_assert(SYSCLK_HZ % FS_HZ == 0u, "f_s must divide SYSCLK exactly");
 #define DAC_DMA_CH      DMA1_Channel2
 #define DAC_DMAMUX_CH   DMAMUX1_Channel1
 
+/* Dual simultaneous ADC inputs (D3, D20, D26, D29, D31, D43):
+ *   - CH1: PA0 = ADC1_IN1 (Arduino A0, master)
+ *   - CH2: PA1 = ADC2_IN2 (Arduino A1, slave)
+ *   - Triggered on TIM2_CH2 rising edge (+5.00 us after DAC TRGO)
+ *   - Packed 32-bit CDR -> DMA1_Channel1 / DMAMUX1_Channel0 (HT + TC IRQ) */
+#define ADC_CH1_PORT    GPIOA
+#define ADC_CH1_PIN     0u
+#define ADC_CH2_PORT    GPIOA
+#define ADC_CH2_PIN     1u
+#define ADC_VREG_US     25u             /* >= 20 us t_ADCVREG_STUP (DS12288 Table 64) */
+#define ADC_DMA         DMA1
+#define ADC_DMA_CH      DMA1_Channel1
+#define ADC_DMAMUX_CH   DMAMUX1_Channel0
+#define ADC2_DMA_CH     DMA1_Channel3
+#define ADC2_DMAMUX_CH  DMAMUX1_Channel2
+#define ADC_DMA_IRQn    DMA1_Channel1_IRQn
+
 /* Sample clock (D27, refined by D43): TIM2 generates f_s = 100 kHz.
  *   - Update event (TRGO, CNT: 1699 -> 0) triggers DAC1_CH1 at t = 0.
  *   - CH2 (PWM mode 2, CCR2 = 850) rises at t = +5.00 us to trigger ADC1+ADC2

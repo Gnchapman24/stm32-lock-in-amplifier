@@ -88,6 +88,64 @@ void dac_out_stop(void)
     s_streaming   = false;
 }
 
+static void arm_dac_dma_and_trigger(void)
+{
+    /* Route DAC1_CH1 request to DMA1_Channel2 via DMAMUX1_Channel1 (D31, D43). */
+    DAC_DMA->IFCR              = DMA_IFCR_CGIF2;
+    DMAMUX1_ChannelStatus->CFR = DMAMUX_CFR_CSOF1;
+    DAC_DMAMUX_CH->CCR         = LL_DMAMUX_REQ_DAC1_CH1;
+
+    DAC_DMA_CH->CPAR  = (uint32_t)&DAC1->DHR12R1;
+    DAC_DMA_CH->CMAR  = (uint32_t)s_dac_buf;
+    DAC_DMA_CH->CNDTR = DAC_BUF_LEN;
+    DAC_DMA_CH->CCR   = LL_DMA_DIRECTION_MEMORY_TO_PERIPH
+                      | LL_DMA_MODE_CIRCULAR
+                      | LL_DMA_PERIPH_NOINCREMENT
+                      | LL_DMA_MEMORY_INCREMENT
+                      | LL_DMA_PDATAALIGN_WORD
+                      | LL_DMA_MDATAALIGN_HALFWORD
+                      | LL_DMA_PRIORITY_HIGH;
+    DAC_DMA_CH->CCR  |= DMA_CCR_EN;
+
+    /* Clear any stale underrun flag, seed DHR12R1 with sample 0, and arm trigger + DMA. */
+    DAC1->SR      = DAC_SR_DMAUDR1;
+    DAC1->DHR12R1 = (uint32_t)s_dac_buf[0];
+    DAC1->CR     |= DAC_CR_TEN1 | DAC_CR_DMAEN1;
+    s_streaming   = true;
+}
+
+bool dac_out_arm_stream(uint32_t delta, uint32_t phase0, int32_t amp)
+{
+    if (!dac_amp_ok(amp)) {
+        return false;
+    }
+
+    sample_clock_stop();
+    dac_out_stop();
+
+    nco_t nco;
+    nco_init(&nco, delta, phase0);
+    if (!dac_buf_fill(s_dac_buf, DAC_BUF_LEN, &nco, amp, cordic_sin)) {
+        return false;
+    }
+
+    s_k     = 0u;
+    s_delta = delta;
+    s_amp   = amp;
+
+    arm_dac_dma_and_trigger();
+    return true;
+}
+
+void dac_out_refill_half_isr(uint8_t half, uint32_t phase_start,
+                             uint32_t delta, int32_t amp)
+{
+    nco_t nco;
+    nco_init(&nco, delta, phase_start);
+    uint16_t *dst = (half == 0u) ? &s_dac_buf[0] : &s_dac_buf[DAC_BLOCK_LEN];
+    (void)dac_buf_fill(dst, DAC_BLOCK_LEN, &nco, amp, cordic_sin);
+}
+
 bool dac_out_start_periodic(uint32_t k, int32_t amp)
 {
     uint32_t delta = 0u;
@@ -107,30 +165,7 @@ bool dac_out_start_periodic(uint32_t k, int32_t amp)
     s_delta = delta;
     s_amp   = amp;
 
-    /* Route DAC1_CH1 request to DMA1_Channel2 via DMAMUX1_Channel1 (D31, D43). */
-    DAC_DMA->IFCR              = DMA_IFCR_CGIF2;
-    DMAMUX1_ChannelStatus->CFR = DMAMUX_CFR_CSOF1;
-    DAC_DMAMUX_CH->CCR         = LL_DMAMUX_REQ_DAC1_CH1;
-
-    DAC_DMA_CH->CPAR  = (uint32_t)&DAC1->DHR12R1;
-    DAC_DMA_CH->CMAR  = (uint32_t)s_dac_buf;
-    DAC_DMA_CH->CNDTR = DAC_BUF_LEN;
-    DAC_DMA_CH->CCR   = LL_DMA_DIRECTION_MEMORY_TO_PERIPH
-                      | LL_DMA_MODE_CIRCULAR
-                      | LL_DMA_PERIPH_NOINCREMENT
-                      | LL_DMA_MEMORY_INCREMENT
-                      | LL_DMA_PDATAALIGN_WORD
-                      | LL_DMA_MDATAALIGN_HALFWORD
-                      | LL_DMA_PRIORITY_HIGH;
-    DAC_DMA_CH->CCR  |= DMA_CCR_EN;
-
-    /* Clear any stale underrun flag, seed DHR12R1 with sample 0 (2048 at phase 0),
-     * arm external trigger + DMA on DAC1, and start TIM2 last (roadmap 1.2 / D43). */
-    DAC1->SR      = DAC_SR_DMAUDR1;
-    DAC1->DHR12R1 = (uint32_t)s_dac_buf[0];
-    DAC1->CR     |= DAC_CR_TEN1 | DAC_CR_DMAEN1;
-    s_streaming   = true;
-
+    arm_dac_dma_and_trigger();
     sample_clock_start();
     return true;
 }
