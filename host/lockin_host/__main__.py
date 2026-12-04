@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 
 from .config import load_bench_config
+from .capture import CaptureError, analyze_loopback, parse_frame, read_capture
 from .console import ConsoleError, HostConsole, redact_idn_uid
 from .counter import CounterError, read_frequency
 from .flash import FlashError, flash_firmware
@@ -54,6 +55,36 @@ def _cmd_console(args: argparse.Namespace) -> int:
     else:
         for line in lines:
             print(line)
+    return 0
+
+
+def _cmd_capture(args: argparse.Namespace) -> int:
+    cfg = load_bench_config()
+    port = find_stlink_port(
+        serial_number=args.serial or cfg.stlink_serial,
+        explicit_port=args.port or cfg.stlink_port,
+    )
+    with BoardLock(owner="lockin_host.capture"):
+        with HostConsole.open(port=port, baud=args.baud or cfg.stlink_baud, timeout=args.timeout) as con:
+            _, frame = read_capture(con, k=args.k, amp=args.amp, timeout=args.timeout)
+    if args.out:
+        Path(args.out).write_bytes(frame)
+    cap = parse_frame(frame)
+    m = analyze_loopback(cap)
+    result = {
+        "header": asdict(cap.header),
+        "crc32": f"0x{cap.crc:08X}",
+        "f_hz": m.f_hz,
+        "k": m.k,
+        "ch1": asdict(m.ch1),
+        "ch2": asdict(m.ch2),
+        "gain_ch1": m.gain_ch1,
+        "delay_ch1_us": m.delay_ch1_us,
+        "delay_ch2_us": m.delay_ch2_us,
+        "skew_ns": m.skew_ns,
+        "max_abs_diff": m.max_abs_diff,
+    }
+    print(json.dumps(result, indent=2))
     return 0
 
 
@@ -158,6 +189,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_cmd.add_argument("--timeout", type=float, default=2.0, help="Timeout in seconds")
     p_cmd.add_argument("--redact-uid", action="store_true", help="Redact MCU 96-bit UID in *IDN?")
     p_cmd.add_argument("--json", action="store_true", help="Output JSON")
+
+    p_cap = sub.add_parser("capture", help="Burst-capture the DAC loopback and analyze it")
+    p_cap.add_argument("--k", type=int, default=82, help="Coherent bin (f = k * f_s / 8192)")
+    p_cap.add_argument("--amp", type=int, default=None, help="DAC peak amplitude in codes")
+    p_cap.add_argument("--out", default="", help="Save the raw frame to this file")
+    p_cap.add_argument("--port", default="", help="Override serial port")
+    p_cap.add_argument("--serial", default="", help="Override ST-LINK USB serial number")
+    p_cap.add_argument("--baud", type=int, default=0, help="Override baud rate")
+    p_cap.add_argument("--timeout", type=float, default=5.0, help="Timeout in seconds")
+    p_cap.set_defaults(func=_cmd_capture)
     p_cmd.set_defaults(func=_cmd_console)
 
     p_freq = sub.add_parser("freq", help="Read calibrated frequency from the Arduino UNO counter")
@@ -203,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (BoardLockedError, ConsoleError, CounterError, FlashError, PortNotFoundError) as exc:
+    except (BoardLockedError, CaptureError, ConsoleError, CounterError, FlashError, PortNotFoundError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
