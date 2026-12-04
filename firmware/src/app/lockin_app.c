@@ -25,7 +25,7 @@ static bool     s_ref_valid;
 static uint32_t delta_from_mhz(uint32_t f_mhz)
 {
     uint64_t fs_mhz = (uint64_t)sample_clock_expected_hz() * 1000u;
-    if (fs_mhz == 0u) {
+    if (fs_mhz == 0u || f_mhz >= fs_mhz) {          /* also keeps f << 32 in range */
         return 0u;
     }
     return (uint32_t)((((uint64_t)f_mhz << 32) + fs_mhz / 2u) / fs_mhz);
