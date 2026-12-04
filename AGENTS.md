@@ -28,11 +28,13 @@ The user allows agents to work largely on their own. In exchange:
 - **Open a PR per completed block** (e.g. one roadmap item) into the integration branch,
   with a short summary: what changed, what was verified (host / hardware), what is open.
   Never merge PRs yourself and never enable auto-merge.
-- **Don't wait for merges: stack.** The user merges in batches, not per PR. Branch the next
+- **Don't wait for merges: stack.** The user merges at most once a day, in batches. Stacks
+  of several PRs are normal; keep going rather than waiting for a merge. Branch the next
   block from the previous unmerged `mfbt-*` branch and target its PR at that branch. State
   the stack order in each PR description.
 - **Report once a day, not per PR.** Don't ask for review of individual PRs. Send one daily
-  summary: PRs ready to merge (in stack order), what was verified on hardware, decisions or
+  summary: PRs ready to merge (in stack order), what was verified on hardware, decisions taken
+  under §3.2 (reversible), decisions or
   hands-on help needed, anything surprising. Contact the user between summaries only when
   you are blocked under §3.
 - **Keep CI green.** If a change breaks CI, fixing it comes before new work.
@@ -42,10 +44,18 @@ The user allows agents to work largely on their own. In exchange:
 1. **Hardware has to change.** Wiring, jumpers, probes, an external signal source, power,
    pressing a button, or anything else hands-on. Use the request format in §6 and stop
    until the user replies.
-2. **A design decision is open.** Anything that changes or contradicts an entry in
-   `docs/decisions.md`, or the spec. Do not silently change a decision. Propose options
-   with a recommendation, then wait. (Small implementation choices that don't touch a
-   D-entry are yours to make; record them in the commit message.)
+2. **A design decision changes direction.** Stop only for a change that reverses or
+   contradicts the intent of a D-entry or the spec, trades away a spec requirement, or
+   touches hardware. Propose options with a recommendation, then wait.
+
+   **Decide yourself, without stopping,** when a measurement or implementation detail
+   needs a decision that keeps the D-entry's intent, e.g. compensating a measured
+   latency, a clarifying note, marking a verified entry *Implemented*, a correction to
+   roadmap wording, or choosing between equivalent implementations. Take the option you
+   would recommend, record it in `docs/decisions.md` as a dated note on the entry
+   (supersede, don't edit away), and list it under "Decisions taken" in the daily
+   summary so the user can reverse it. Small choices that don't touch a D-entry only
+   need the commit message.
 3. **A permission prompt is needed**, or an action is irreversible or outward-facing:
    merging, releasing, deleting branches/files outside your own work, publishing,
    installing software system-wide, changing CI secrets or repo settings.
