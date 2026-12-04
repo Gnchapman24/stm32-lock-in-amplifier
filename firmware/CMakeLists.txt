@@ -31,6 +31,7 @@ endif()
 
 # Hardware-free modules: built for both the MCU and the PC.
 set(LIB_SOURCES
+    src/lib/capture_frame.c
     src/lib/cordic_check.c
     src/lib/crc32.c
     src/lib/dac_buf.c
