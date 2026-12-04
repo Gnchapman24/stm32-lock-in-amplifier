@@ -28,10 +28,10 @@ and fixed-point rules live in [`../sim/Q31-RULES.md`](../sim/Q31-RULES.md).
 
 ## Next Steps
 
-### 1. Phase 1, Stage C3 — Checksummed Binary Burst Capture & Logic-Analyzer Timing
+### 1. Phase 1, Stage C3 — Checksummed Binary Burst Capture & Logic-Analyzer Timing (complete)
 - **Done (HIL-verified 2026-12-04, `results/phase1/capture/`):** D35 little-endian 60-byte versioned header (`src/lib/capture_frame.c`, host-tested), hardware CRC unit as zlib CRC-32 (`src/bsp/crc_hw.c`, self-test vs `crc32_update()` at boot and via `capture check`), 8192-pair packed payload + `~CRC->DR` trailer, streamed from `capture_poll()` in `serial_tx_free()`-bounded chunks after a `#CAPTURE <n>` line (host mode only, console input held while a frame is in flight).
 - **Done:** `python -m lockin_host capture` + `lockin_host/capture.py` verify `zlib.crc32`, unpack `CH1`/`CH2`, and compute THD/SNR/ENOB, DAC-to-ADC delay and inter-channel skew; `--hw` tests in `host/tests/hw/test_hil_capture.py`. Measured at 1001 Hz: THD ≈ −65.5 dB, SNR ≈ 61.5 dB, delay = 10.0 µs (one sample, DAC DHR→DOR pipeline), skew 1–3 ns.
-- **Open:** record the 48 MS/s logic-analyzer timing capture (`PB10` sample/ADC edge, `PA9` ISR busy, `PA10` DBG_AUX = LPUART1 TX busy, since `PA2` is on no header) into `results/phase1/` (needs a HW-REQUEST for probes).
+- **Done (HIL-verified 2026-12-04, `results/phase1/DLA/C3_*`):** logic-analyzer timing (CH0 `PB10`, CH1 `PA9` ISR busy, CH2 `PA10` TX busy). PB10 period 10.000 µs, sd 4 ns (jitter below LA resolution); ISR every 640.0 µs; PB10→PA9 latency 2.96 µs (≤ 5.4 µs under console TX); ISR 103.1 µs typ, 109.0 µs max (firmware counter max 108 µs); duty 16.1 % (16.4 % under TX). LPUART1 (priority 1) may preempt the ISR by design (D22/D31). The burst frame stream runs only after acquisition, so it never overlaps the ISR. *Method note (2026-12-04, user-approved):* 48 MS/s only in ISR-triggered ~0.2 ms bursts (this fx2lafw analyzer cannot stream 48 MS/s); statistics come from 24 MS/s continuous captures.
 - **Done (2026-12-04):** the one-sample DAC→ADC offset is compensated in the Phase 2 demodulation reference (D43 note, user decision); D35 marked *Implemented*.
 
 ### 3. Phase 2 — Bit-Exact Q31 Lock-In DSP in Firmware

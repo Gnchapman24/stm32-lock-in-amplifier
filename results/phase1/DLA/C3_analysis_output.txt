@@ -1,0 +1,57 @@
+== C3_steady_48MHz_trigISR_1.sr
+  rate=48 MS/s samples=10240 span=0.213 ms resolution=20.83 ns
+  PB10 period us: n=20 min=10.000 med=10.000 max=10.021 sd=0.005
+  PB10 freq = 99989.6 Hz, high time us: n=20 min=4.979 med=5.000 max=5.000 sd=0.005
+  PA9 ISR duration us: n=1 min=103.208 med=103.208 max=103.208 sd=0.000
+  PA9 ISR period us: n=0
+  PB10 rise -> PA9 rise us (last clock edge before ISR): n=1 min=2.958 med=2.958 max=2.958 sd=0.000
+  PA10: no TX activity
+== C3_steady_48MHz_trigISR_2.sr
+  rate=48 MS/s samples=10240 span=0.213 ms resolution=20.83 ns
+  PB10 period us: n=20 min=10.000 med=10.000 max=10.021 sd=0.005
+  PB10 freq = 99989.6 Hz, high time us: n=20 min=5.000 med=5.000 max=5.021 sd=0.005
+  PA9 ISR duration us: n=1 min=103.083 med=103.083 max=103.083 sd=0.000
+  PA9 ISR period us: n=0
+  PB10 rise -> PA9 rise us (last clock edge before ISR): n=1 min=2.958 med=2.958 max=2.958 sd=0.000
+  PA10: no TX activity
+== C3_steady_48MHz_trigISR_3.sr
+  rate=48 MS/s samples=8704 span=0.181 ms resolution=20.83 ns
+  PB10 period us: n=17 min=10.000 med=10.000 max=10.000 sd=0.000
+  PB10 freq = 100000.0 Hz, high time us: n=17 min=5.000 med=5.000 max=5.000 sd=0.000
+  PA9 ISR duration us: n=1 min=103.229 med=103.229 max=103.229 sd=0.000
+  PA9 ISR period us: n=0
+  PB10 rise -> PA9 rise us (last clock edge before ISR): n=1 min=2.958 med=2.958 max=2.958 sd=0.000
+  PA10: no TX activity
+== C3_steady_24MHz_2s.sr
+  rate=24 MS/s samples=48000000 span=2000.000 ms resolution=41.67 ns
+  PB10 period us: n=199993 min=9.958 med=10.000 max=10.042 sd=0.004
+  PB10 freq = 99997.0 Hz, high time us: n=199993 min=4.958 med=5.000 max=5.042 sd=0.004
+  PA9 ISR duration us: n=3125 min=103.042 med=103.125 max=103.250 sd=0.073
+  PA9 ISR period us: n=3124 min=639.958 med=640.000 max=640.083 sd=0.021
+  ISR duty = 16.12 %
+  PB10 rise -> PA9 rise us (last clock edge before ISR): n=3125 min=2.917 med=2.958 max=3.000 sd=0.019
+  PA10: no TX activity
+== C3_lockin_plus_queries_24MHz_2s.sr
+  rate=24 MS/s samples=48000000 span=2000.000 ms resolution=41.67 ns
+  PB10 period us: n=199993 min=9.958 med=10.000 max=10.042 sd=0.004
+  PB10 freq = 99997.0 Hz, high time us: n=199993 min=4.958 med=5.000 max=5.042 sd=0.004
+  PA9 ISR duration us: n=3124 min=103.042 med=103.250 max=109.000 sd=2.155
+  PA9 ISR period us: n=3124 min=637.583 med=640.000 max=642.458 sd=0.256
+  ISR duty = 16.38 %
+  PB10 rise -> PA9 rise us (last clock edge before ISR): n=3124 min=2.917 med=2.958 max=5.375 sd=0.185
+  PA10 TX-busy pulses us: n=97 min=110.542 med=2693.208 max=14718.625 sd=6087.467
+  TX busy fraction = 40.96 %
+  ISRs starting during TX busy: 1284 / 3124; duration us n=1284 min=104.500 med=106.042 max=108.958 sd=1.388
+  latency during TX us: n=1284 min=2.917 med=2.958 max=5.375 sd=0.285
+== C3_burst_capture_24MHz_4s.sr
+  rate=24 MS/s samples=96000000 span=4000.000 ms resolution=41.67 ns
+  PB10 period us: n=196914 min=9.958 med=10.000 max=42.250 sd=0.073
+  PB10 freq = 99995.4 Hz, high time us: n=196915 min=1.458 med=5.000 max=5.042 sd=0.011
+  PA9 ISR duration us: n=3077 min=103.042 med=103.208 max=108.208 sd=0.540
+  PA9 ISR period us: n=3076 min=639.958 med=640.000 max=1022.000 sd=6.886
+  ISR duty = 16.13 %
+  PB10 rise -> PA9 rise us (last clock edge before ISR): n=3077 min=2.917 med=2.958 max=3.250 sd=0.020
+  PA10 TX-busy pulses us: n=3 min=164.958 med=740.667 max=356483.417 sd=167834.601
+  TX busy fraction = 8.93 %
+  ISRs starting during TX busy: 1 / 3077; duration us n=1 min=108.208 med=108.208 max=108.208 sd=0.000
+  latency during TX us: n=1 min=2.958 med=2.958 max=2.958 sd=0.000
