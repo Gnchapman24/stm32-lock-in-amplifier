@@ -24,7 +24,7 @@ changes, add a new entry that supersedes the old one, and leave the old one in p
 | [D13](#d13-bit-exact-reference-model-as-the-verification-strategy) | Bit-exact reference model as the verification strategy | Implemented (model + C tests + CI) |
 | [D14](#d14-physical-units-only-at-the-output) | Physical units only at the output | Refined by [D42](#d42-cordic-dedicated-to-the-dma-isr-main-loop-output-uses-m4f-float-and-integer-scaled-formatting); implemented (model) |
 | [D15](#d15-differential-ac-coupled-instrumentation-amplifier-front-end) | Differential, AC-coupled instrumentation-amplifier front end | Planned (Phase 3) |
-| [D16](#d16-firmware-structure-dsp-in-the-dma-interrupt-machine-on-tether-main-loop) | DSP in the DMA interrupt, Machine-on-Tether main loop | Implemented in part (`mot.c` loop live; DMA ISR in Stage C / Phase 2) |
+| [D16](#d16-firmware-structure-dsp-in-the-dma-interrupt-machine-on-tether-main-loop) | DSP in the DMA interrupt, Machine-on-Tether main loop | Implemented (lock-in DSP in the ADC DMA ISR, seqlock snapshot to `meas`; HIL-verified 2026-12-04, `results/phase2/`) |
 | [D17](#d17-cmsis--ll-not-hal-cmake--arm-none-eabi-gcc) | CMSIS + LL (not HAL); CMake + arm-none-eabi-gcc | Implemented (firmware + CI) |
 | [D18](#d18-host-link-lpuart1-at-921600-baud-through-the-st-link) | Host link: LPUART1 at 921600 baud through the ST-LINK | Implemented (Nucleo) |
 | [D19](#d19-system-clock-hsi-for-bring-up-then-hse-170-mhz-via-pll-in-boost-mode) | System clock: HSI for bring-up, then HSE; 170 MHz via PLL in boost mode | Implemented (Nucleo; HSE default since 2026-11-25) |
@@ -43,15 +43,15 @@ changes, add a new entry that supersedes the old one, and leave the old one in p
 | [D32](#d32-vendored-cmsis-and-ll-our-own-linker-script) | Vendored CMSIS and LL; our own linker script | Implemented (firmware) |
 | [D33](#d33-machine-on-tether-as-a-small-c-dispatcher) | Machine-on-Tether as a small C dispatcher | Implemented (Nucleo) |
 | [D34](#d34-human-console-with-a-host-mode) | Human console with a host mode | Implemented (Nucleo) |
-| [D35](#d35-binary-frame-encoding-little-endian-raw-words-crc-32) | Binary frame encoding: little-endian, raw words, CRC-32 | Implemented in part (`src/lib/crc32.c`; frame encoder in Stage C) |
+| [D35](#d35-binary-frame-encoding-little-endian-raw-words-crc-32) | Binary frame encoding: little-endian, raw words, CRC-32 | Implemented (C3 burst capture HIL-verified 2026-12-04, `results/phase1/capture/`) |
 | [D36](#d36-flashing-with-stm32_programmer_cli-from-cmake) | Flashing with STM32_Programmer_CLI from CMake | Implemented (`firmware/CMakeLists.txt`) |
 | [D37](#d37-repo-layout-host-side-c-tests-and-firmware-ci) | Repo layout, host-side C tests and firmware CI | Implemented (firmware + CI) |
 | [D38](#d38-timing-measured-with-the-dwt-counter-and-a-logic-analyzer) | Timing measured with the DWT counter and a logic analyzer | Implemented in part (`cycles()` + LPUART/MoT stats + PB10 capture; DMA ISR timing in Stage C) |
 | [D39](#d39-loopback-drives-both-channels) | Loopback drives both channels | Implemented (`docs/bench.md` + `adc check` HIL-verified `max_diff=3` LSB, 2026-12-03) |
 | [D40](#d40-cap-boxcar-decimation-at-m--64-bound-sync-filter-to-f_ref--2-khz) | Cap boxcar decimation at M ≤ 64; bound sync filter to f_ref ≤ 2 kHz | Implemented (model + `Q31-RULES.md`) |
 | [D41](#d41-lpuart1-tx-uses-fifo-threshold-interrupt-txftie-at-78-empty) | LPUART1 TX uses FIFO threshold interrupt (`TXFTIE` at 7/8 empty) | Implemented (`serial_port.c`) |
-| [D42](#d42-cordic-dedicated-to-the-dma-isr-main-loop-output-uses-m4f-float-and-integer-scaled-formatting) | CORDIC dedicated to the DMA ISR; main-loop output uses M4F float and integer-scaled formatting | Planned (Phase 1 Stage B3 / Phase 2) |
-| [D43](#d43-adc-trigger-offset-5-us-via-tim2_ch2-16-bit-dac-dma-buffer-and-explicit-nco-lead) | ADC trigger offset +5 µs via `TIM2_CH2`; 16-bit DAC DMA buffer; explicit NCO lead | Implemented (`sample_clock.c`, `dac_out.c`, `adc_in.c`; HIL-verified 2026-12-03) |
+| [D42](#d42-cordic-dedicated-to-the-dma-isr-main-loop-output-uses-m4f-float-and-integer-scaled-formatting) | CORDIC dedicated to the DMA ISR; main-loop output uses M4F float and integer-scaled formatting | Implemented (CORDIC owned by the ISR reference; `meas?` float + integer-scaled output; HIL-verified 2026-12-04, `results/phase2/`) |
+| [D43](#d43-adc-trigger-offset-5-us-via-tim2_ch2-16-bit-dac-dma-buffer-and-explicit-nco-lead) | ADC trigger offset +5 µs via `TIM2_CH2`; 16-bit DAC DMA buffer; explicit NCO lead | Implemented (`sample_clock.c`, `dac_out.c`, `adc_in.c`; HIL-verified 2026-12-03); one-sample reference lag added 2026-12-04 (note) |
 
 ---
 
@@ -269,6 +269,13 @@ nodes and rejects common-mode noise poorly.
 
 **Alternative:** FreeRTOS. Not needed for a PC-tethered instrument; kept as a stretch goal
 for standalone operation.
+
+**Implemented note (2026-12-04, Phase 2.2):** The ADC DMA half/full-transfer ISR
+now runs the two-channel lock-in (`src/lib/lockin.c` on top of `demod.c`) and publishes
+the latest (X₁, Y₁, X₂, Y₂) through a single-writer sequence lock that the main loop
+reads without masking interrupts. ISR time at the default configuration (M = 16,
+2 poles) is ≈ 108 µs of the 640 µs half-buffer; worst case (M = 1, 4 poles) ≈ 261 µs.
+Verified on the PA4 → 1.1 kΩ → PA0/PA1 loopback, `results/phase2/`.
 
 ## D17. CMSIS + LL (not HAL); CMake + arm-none-eabi-gcc
 
@@ -588,6 +595,12 @@ message that still doesn't fit is dropped and counted. If a host-mode reply lost
 - With the start phase, the host can rebuild the exact DAC sequence and measure the loopback delay (guide §3).
 - The host verifies with one call to `zlib.crc32`.
 
+**Implemented note (2026-12-04):** Verified on hardware in Phase 1 Stage C3: the
+60-byte little-endian header, raw packed payload and hardware-CRC trailer round-trip
+through `python -m lockin_host capture` with `zlib.crc32`, and the header's start phase
+let the host measure the DAC→ADC delay (`results/phase1/capture/`). Status set to
+*Implemented*.
+
 ## D36. Flashing with STM32_Programmer_CLI from CMake
 
 **Decision:** A CMake `flash` target runs `STM32_Programmer_CLI -c port=SWD -w <elf> -v -rst`. The tool's path is a CMake cache variable, defaulting to the copy inside the STM32CubeIDE installation. Debugging uses VS Code + Cortex-Debug or CubeIDE on the same ELF.
@@ -666,6 +679,13 @@ message that still doesn't fit is dropped and counted. If a host-mode reply lost
 - The main loop computes output quantities at 10–100 Hz where M4F `float`/`double` costs microseconds and needs no locking.
 - `newlib-nano` omits `%f` by default, and `-u _printf_float` adds ~10 KB of flash and calls `_malloc_r` inside `_dtoa_r`.
 
+**Implemented note (2026-12-04, Phase 2.2):** In the firmware the CORDIC is used only
+by the ADC DMA ISR (DAC refill and the demodulation reference, one `sin`/`cos` call per
+sample each); the `cordic` self-check refuses to run while sampling. `meas?` computes
+`R`, `θ`, V_rms and `H = Z₂/Z₁` with `hypotf`/`atan2f` on the FPU and prints them with
+`meas_fmt_fixed()` (scaled integers); the image links no `_printf_float`/`_dtoa_r`.
+HIL-verified, `results/phase2/`.
+
 ## D43. ADC trigger offset +5 µs via `TIM2_CH2`; 16-bit DAC DMA buffer; explicit NCO lead
 
 **Decision** (refines D27, D25, D31, D35):
@@ -681,3 +701,15 @@ message that still doesn't fit is dropped and counted. If a host-mode reply lost
 - Triggering DAC and ADC on the same edge makes the 2.18 µs ADC sample-and-hold aperture (`D29`) overlap the buffered DAC's switching glitch and settling window (`t_SETTLING ≤ 1.7–2.0 µs`, DS12288 Table 72). Waiting 5.00 µs gives ~3× settling margin and still finishes the 2.47 µs ADC conversion at 7.47 µs, 2.53 µs before the next DAC step.
 - Because DAC DMA #63 fires at 630 µs and ADC DMA `HT` #63 fires at 637.5 µs, `dac_buf[0..63]` has already been read by hardware before the ADC ISR begins refilling it.
 - Matching `uint16_t dac_buf[2B]` to `MSIZE = 16-bit` halves buffer RAM and prevents a 32-bit DMA over-read bug.
+
+**Note (2026-12-04, user decision): compensate the one-sample DAC→ADC delay in the
+reference.** C3 measured on the loopback that ADC sample *n* sees DAC code *n − 1*
+(10.0 µs, the DAC DHR→DOR pipeline: each trigger transfers the code that DMA
+wrote on the previous trigger). The user decided to compensate this in the
+reference: the demodulation reference phase lags the
+NCO phase driving the DAC by one sample, `ref_phase(n) = (n − 1)·Δ`, and harmonic *k*
+uses `k·ref_phase`. The DAC refill phase (`phase_adc + 2B·Δ`) and the D35 capture
+`phase0` are unchanged. Without the lag, θ reads −360°·k·f/f_s (−36° at 10 kHz); with
+it θ ≈ 0 on the loopback. The lag is a run-time parameter (`reflag 0|1`, default 1)
+only so the uncompensated case can be demonstrated. HIL-verified 2026-12-04,
+`results/phase2/`.
