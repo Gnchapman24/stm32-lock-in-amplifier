@@ -3,10 +3,10 @@
 Read first on every wakeup. Newest entries at the bottom.
 
 ## State
-- **Current block:** Phase 2.1 — Q31 DSP port to firmware/src/lib (0 golden-vector mismatches)
-- **Branch:** `mfbt-p2-q31-dsp-lib`, stacked on `mfbt-c3-burst-capture` (PR #15)
-- **Stack (merge order):** #15 (C3 -> mfbt), then Phase 2.1 PR (-> mfbt-c3-burst-capture)
-- **Last verified state:** C3 @ e721446 — target build clean, ctest 9/9, host pytest 59 pass, sim 202 pass, vectors no diff, HIL 13/13 on hardware
+- **Current block:** BLOCKED before Phase 2.2 (dual-channel lock-in in ADC ISR) — waiting on D43 decision
+- **Branch:** `mfbt-p2-q31-dsp-lib` (PR #16), stacked on `mfbt-c3-burst-capture` (PR #15)
+- **Stack (merge order):** #15 (C3 -> mfbt), then #16 (P2.1 -> mfbt-c3-burst-capture)
+- **Last verified state:** P2.1 @ cc9b11d — ctest 12/12 (also under ASan+UBSan), 0 mismatches on all 5 vector cases, sim 202, vectors no diff, HIL 13/13 (no-regression only). C3 @ e721446 — target build clean, ctest 9/9, host pytest 59 pass, sim 202 pass, vectors no diff, HIL 13/13 on hardware
 - **Open questions / pending HW-REQUESTs:**
   - HW-REQUEST 1 (pending, to send with daily summary): logic-analyzer probes PB10/PA9/PA2 for C3 timing capture.
   - Decision (D43): measured DAC->ADC delay is exactly 1 sample (ADC n sees DAC code n-1); Phase 2 reference must compensate. Needs user's call before Phase 2.2.
@@ -15,3 +15,13 @@ Read first on every wakeup. Newest entries at the bottom.
 ## Entries
 - 2026-12-04: Loop started. Created C3 branch; delegated C3 firmware+host work to sub-agent.
 - 2026-12-04 17:25: C3 done (PR #15). Loopback THD ~-66 dB, SNR ~61 dB, delay 1 sample (9.995 us), skew 1-3 ns; HIL 13/13. Started Phase 2.1 stacked on C3.
+- 2026-12-04 17:30: P2.1 done (PR #16). Bit-exact on all vectors; q31_mul uses compare-saturation, not __SSAT (64-bit operand). Stopped: Phase 2.2 needs D43 decision.
+
+## Daily summary 2026-12-04
+- **Merge in order:** 1. #15 C3 burst capture (-> mfbt); 2. #16 Phase 2.1 Q31 DSP lib (-> mfbt-c3-burst-capture).
+- **Verified on hardware:** C3 loopback capture at 1 kHz: THD ~-66 dB, SNR ~61 dB (ENOB 9.6-9.7), gain 0.9999, delay exactly 1 sample (9.995 us), CH skew 1-3 ns; HIL 13/13. P2.1 flashed, HIL 13/13 (no regression; DSP not yet called on target).
+- **Needs you:**
+  1. D43 decision (blocking Phase 2.2): ADC sample n sees DAC code n-1. Recommendation: keep D43, add a note and compensate in the reference phase (lag the NCO by one sample in the ISR).
+  2. HW-REQUEST 1 (non-blocking): logic-analyzer probes on PB10 (sample clock), PA9 (ISR busy), PA2 (LPUART1 TX) at 48 MS/s for the C3 timing capture.
+  3. D35 can be marked Implemented (verified in C3).
+- **Surprising:** the existing `adc check` busy-waits 50 ms (the longest main-loop pass); capture raises the DMA ISR maximum from 26-27 to 30 us; `__SSAT` can't saturate the 64-bit product, so the roadmap's wording is slightly off.
