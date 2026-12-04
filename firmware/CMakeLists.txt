@@ -35,6 +35,7 @@ set(LIB_SOURCES
     src/lib/cordic_check.c
     src/lib/crc32.c
     src/lib/dac_buf.c
+    src/lib/demod.c
 )
 
 if(CMAKE_CROSSCOMPILING)
