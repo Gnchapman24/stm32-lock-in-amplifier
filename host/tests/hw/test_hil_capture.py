@@ -30,7 +30,7 @@ def test_crc_hw_self_test(hw_console: HostConsole) -> None:
     assert "capture check PASS" in text, text
 
 
-def test_capture_refused_in_console_mode_semantics(hw_console: HostConsole) -> None:
+def test_capture_rejects_bad_bin(hw_console: HostConsole) -> None:
     # Bad argument is rejected with a usage line and no binary follows.
     text = "\n".join(hw_console.command("capture 0"))
     assert "usage" in text, text
