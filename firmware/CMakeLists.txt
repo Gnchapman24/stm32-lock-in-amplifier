@@ -36,6 +36,8 @@ set(LIB_SOURCES
     src/lib/crc32.c
     src/lib/dac_buf.c
     src/lib/demod.c
+    src/lib/lockin.c
+    src/lib/meas.c
 )
 
 if(CMAKE_CROSSCOMPILING)
