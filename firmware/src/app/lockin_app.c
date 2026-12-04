@@ -31,17 +31,29 @@ static uint32_t delta_from_mhz(uint32_t f_mhz)
     return (uint32_t)((((uint64_t)f_mhz << 32) + fs_mhz / 2u) / fs_mhz);
 }
 
+/* Actual frequency of a running delta in mHz (rounded). */
+static uint32_t mhz_from_delta(uint32_t delta)
+{
+    uint64_t fs_mhz = (uint64_t)sample_clock_expected_hz() * 1000u;
+    return (uint32_t)(((uint64_t)delta * fs_mhz + (UINT64_C(1) << 31)) >> 32);
+}
+
 static void print_cfg(void)
 {
     lockin_cfg_t c;
     bool active = false;
     adc_in_lockin_get(&c, &active);
-    c.delta = delta_from_mhz(s_f_mhz);
+    /* Running: report what runs (sampling may have been started by "adc" or
+     * "capture"). Stopped: the configuration "freq" will start. */
+    uint32_t f_mhz = active ? mhz_from_delta(c.delta) : s_f_mhz;
+    if (!active) {
+        c.delta = delta_from_mhz(s_f_mhz);
+    }
     lockin_cfg_err_t e = lockin_cfg_check(&c);
     tlm_printf("lockin %s f=%lu.%03lu delta=0x%08lX amp=%ld harm=%lu decim=%lu sync=%u "
                "alpha=%ld order=%lu reflag=%lu cfg=%s\n",
                active ? "running" : "stopped",
-               (unsigned long)(s_f_mhz / 1000u), (unsigned long)(s_f_mhz % 1000u),
+               (unsigned long)(f_mhz / 1000u), (unsigned long)(f_mhz % 1000u),
                (unsigned long)c.delta, (long)s_amp, (unsigned long)c.harm,
                (unsigned long)c.m, c.sync ? 1u : 0u, (long)c.alpha,
                (unsigned long)c.order, (unsigned long)c.lag,
@@ -219,9 +231,10 @@ void lockin_app_cmd_meas(int argc, char **argv)
         tlm_printf("error: snapshot busy\n");
         return;
     }
+    uint32_t f_mhz = mhz_from_delta(c.delta);
     tlm_printf("meas run=1 n=%lu gen=%lu f=%lu.%03lu harm=%lu X1=%ld Y1=%ld X2=%ld Y2=%ld\n",
                (unsigned long)s.n_out, (unsigned long)s.gen,
-               (unsigned long)(s_f_mhz / 1000u), (unsigned long)(s_f_mhz % 1000u),
+               (unsigned long)(f_mhz / 1000u), (unsigned long)(f_mhz % 1000u),
                (unsigned long)c.harm, (long)s.xy[0], (long)s.xy[1], (long)s.xy[2],
                (long)s.xy[3]);
     put_polar("ch1", s.xy[0], s.xy[1]);
