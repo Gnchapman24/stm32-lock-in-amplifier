@@ -29,6 +29,7 @@
 #define ISR_ORE       USART_ISR_ORE
 #define ISR_RXFNE     USART_ISR_RXNE_RXFNE
 #define ISR_TC        USART_ISR_TC
+#define CR1_TCIE      USART_CR1_TCIE
 #define ISR_TXFNF     USART_ISR_TXE_TXFNF
 #define ISR_ERRORS    (ISR_PE | ISR_FE | ISR_NE | ISR_ORE)
 
@@ -137,6 +138,10 @@ size_t serial_write(const uint8_t *data, size_t len)
         n++;
     }
     if (n != 0u) {
+        /* DBG_AUX (PA10) marks "TX busy" for the logic analyzer, because PA2
+         * itself is not on any header in the default VCP bridge setting
+         * (UM2505 Table 11). Raised here, dropped on TC in the ISR. */
+        PIN_HIGH(DBG_AUX_PORT, DBG_AUX_PIN);
         tx_irq_enable();                 /* ISR drains the ring */
     }
     return n;
@@ -231,11 +236,21 @@ static void lpuart1_service(void)
             uint8_t b;
             if (!rb_get(&s_tx, &b)) {
                 LPUART1->CR3 &= ~CR3_TXFTIE;
+                LPUART1->CR1 |= CR1_TCIE;    /* drop DBG_AUX after the last stop bit */
                 break;
             }
             LPUART1->TDR = b;
             c_tx_bytes++;
             isr = LPUART1->ISR;
+        }
+    }
+
+    /* Transmission complete: FIFO empty and last stop bit sent. Only CR1.TCIE
+     * is touched here; serial_write never writes CR1, so no RMW race. */
+    if ((LPUART1->CR1 & CR1_TCIE) && (isr & ISR_TC)) {
+        LPUART1->CR1 &= ~CR1_TCIE;
+        if (rb_count(&s_tx) == 0u && (LPUART1->CR3 & CR3_TXFTIE) == 0u) {
+            PIN_LOW(DBG_AUX_PORT, DBG_AUX_PIN);
         }
     }
 }

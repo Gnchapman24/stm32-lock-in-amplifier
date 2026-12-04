@@ -47,7 +47,7 @@ _Static_assert(SYSCLK_HZ % FS_HZ == 0u, "f_s must divide SYSCLK exactly");
 
 #define DBG_ISR_PORT    GPIOA           /* PA9 = Arduino D8: high while the DMA ISR runs */
 #define DBG_ISR_PIN     9u
-#define DBG_AUX_PORT    GPIOA           /* PA10 = Arduino D2: spare marker */
+#define DBG_AUX_PORT    GPIOA           /* PA10 = Arduino D2: high while LPUART1 TX busy */
 #define DBG_AUX_PIN     10u
 
 /* DAC excitation output (D26, D30, D31, D43): PA4 = DAC1_OUT1 (Arduino A2),

@@ -29,8 +29,8 @@ a `HW-REQUEST` (`AGENTS.md §6`) before an agent assumes it is connected.
 
 | STM32 pin | Arduino header | Function (Decision) | Notes |
 |---|---|---|---|
-| `PA9` | `D8` | `DBG_ISR` — high while DMA ISR runs (D28) | Free for logic analyzer probe; UCPD dead-battery pull-downs disabled in `gpio.c`. |
-| `PA10` | `D2` | `DBG_AUX` — spare marker (D28) | Free for logic analyzer probe. |
+| `PA9` | `D8` / CN10-21 | `DBG_ISR` — high while DMA ISR runs (D28) | Free for logic analyzer probe; UCPD dead-battery pull-downs disabled in `gpio.c`. |
+| `PA10` | `D2` / CN10-33 | `DBG_AUX` — high while LPUART1 TX is busy, from `serial_write` until TC (D28) | Stands in for `PA2`, which is on no header with SB17/SB23 ON (UM2505 Table 11). |
 | `PA5` | `D13` | `LD2` green user LED (SB6 ON) | Slow blink = OK, fast blink = clock/fault error. |
 
 ## 3. Reserved pins (never reconfigure or wire externally)

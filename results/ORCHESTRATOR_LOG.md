@@ -8,7 +8,7 @@ Read first on every wakeup. Newest entries at the bottom.
 - **Stack (merge order):** #15 (C3) -> #16 (P2.1) -> #17 (AGENTS auto-decisions) -> #18 (P2.2)
 - **Last verified state:** P2.1 @ cc9b11d — ctest 12/12 (also under ASan+UBSan), 0 mismatches on all 5 vector cases, sim 202, vectors no diff, HIL 13/13 (no-regression only). C3 @ e721446 — target build clean, ctest 9/9, host pytest 59 pass, sim 202 pass, vectors no diff, HIL 13/13 on hardware
 - **Open questions / pending HW-REQUESTs:**
-  - HW-REQUEST 1 (pending, to send with daily summary): logic-analyzer probes PB10/PA9/PA2 for C3 timing capture.
+  - HW-REQUEST 1 (sent): logic-analyzer probes PB10 (CN10-25) / PA9 (CN10-21) / PA10 (CN10-33, TX busy; PA2 is on no header per UM2505 Table 11) for C3 timing capture.
   - Decision (D43): measured DAC->ADC delay is exactly 1 sample (ADC n sees DAC code n-1); Phase 2 reference must compensate. Needs user's call before Phase 2.2.
   - D35 can be marked Implemented (verified on HW in C3) — user/decisions edit.
 
@@ -34,3 +34,4 @@ Read first on every wakeup. Newest entries at the bottom.
 - **Decisions taken (§3.2, reversible):** D43 note (user-decided lag); D35, D16, D42 marked Implemented; added `reflag`/`ref?` debug commands; default alpha tau = 10 ms; config changes reset filters; sync at exactly 2000 Hz rejected (matches sim).
 - **Needs you:** Phase 3 (analog front-end) is hands-on, so the loop stopped. HW-REQUEST 1 (logic-analyzer probes PB10/PA9/PA2) is still open.
 - **Surprising:** ISR load is 17 % by default and 41 % worst case (M=1, 4 poles, harm 4); no ISR budget exists in the decisions. Sync-filter ISR time not measured on its own.
+- 2026-12-04: PA2 is not on any header with SB17/SB23 ON (UM2505 Tables 11, 16); per user, DBG_AUX (PA10) now marks LPUART1 TX busy (serial_write -> TC). Target build clean, ctest 14/14, HIL 33/33. HW-REQUEST 1 rewritten with exact pins.
