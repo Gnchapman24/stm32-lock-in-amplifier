@@ -6,6 +6,7 @@
  * in later stages.
  */
 #include "adc_in.h"
+#include "capture.h"
 #include "board.h"
 #include "clock.h"
 #include "cordic.h"
@@ -497,6 +498,7 @@ static void cmd_adc(int argc, char **argv)
 static const tlm_cmd_t k_app_cmds[] = {
     { "*idn?",  "identify: maker, model, serial, firmware",    cmd_idn    },
     { "adc",    "adc [start [hz [amp]] | stop | check]  dual ADC+DAC DMA", cmd_adc },
+    { "capture", "capture [k [amp]] | check  binary burst (host mode)", capture_cmd },
     { "clock",  "clock tree status and register read-back",    cmd_clock  },
     { "cordic", "CORDIC q1.31 sin/cos hardware self-check",    cmd_cordic },
     { "dac",    "dac [start [hz [amp]] | k <1..63> [amp] | stop | check]  PA4 sine", cmd_dac },
@@ -545,6 +547,7 @@ static const mot_device_t k_devices[] = {
     { "sample",    sample_clock_init, NULL           },
     { "dac",       dac_out_init,      NULL           },
     { "adc",       adc_in_init,       NULL           },
+    { "capture",   capture_init,      capture_poll   },
     { "heartbeat", heartbeat_init,    heartbeat_poll },
 };
 

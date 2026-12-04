@@ -49,6 +49,7 @@ static struct {
     uint8_t  esc;                /* 0 = normal, 1 = got ESC, 2 = in CSI/SS3  */
     bool     prompt_visible;     /* prompt + partial line currently on screen */
     bool     cmd_done;           /* a command ran during this poll (one per pass) */
+    bool     input_hold;         /* another device owns the TX stream      */
     bool     host_mode;          /* machine protocol: no echo/redraw/events  */
     bool     stream_before_host; /* stream setting to restore on "mode console" */
 
@@ -489,6 +490,11 @@ bool tlm_host_mode(void)
     return s.host_mode;
 }
 
+void tlm_hold_input(bool on)
+{
+    s.input_hold = on;
+}
+
 void tlm_poll(void)
 {
     /* 1. Input. Bounded per pass, in two ways:
@@ -498,6 +504,7 @@ void tlm_poll(void)
      *    counts it. Nothing here waits for the wire. */
     s.cmd_done = false;
     for (unsigned budget = 64u; budget != 0u && !s.cmd_done; budget--) {
+        if (s.input_hold) { break; }
         if (serial_tx_free() < TLM_RX_GATE_FREE) { break; }
         int c = serial_read_byte();
         if (c < 0) { break; }

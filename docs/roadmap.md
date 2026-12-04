@@ -22,17 +22,17 @@ and fixed-point rules live in [`../sim/Q31-RULES.md`](../sim/Q31-RULES.md).
   - Hardware CORDIC q1.31 `sin`/`cos` (`cordic.c`, 53 cyc/call, 0 DAC code error) and buffered `DAC1` + `DMA1_Channel2` excitation (`dac_out.c`, D30/D43).
   - Dual simultaneous `ADC1 + ADC2` + `DMA1_Ch1`/`DMA1_Ch3` (`adc_in.c`, D20/D23/D25/D26/D29/D31/D39/D43): verified on hardware with `PA4 → 1.1 kΩ → PA0 & PA1` loopback (`max_diff = 3` LSB, `alt=0 ovr=0 cndtr=0 udr=0`, `isr_max = 26 µs` / 4.1% CPU, `results/phase1/hil/2026-12-03.md`).
   - Hardware-free `src/lib/` modules (`ringbuf.h`, `crc32.c`, `nco.h`, `dac_map.h`, `parse.h`, `cordic_check.c`, `dac_buf.c`, `dma_check.h`) with 8 host C unit tests (`firmware/tests/`).
-  - Host tooling (`host/lockin_host/`): framed serial CLI, UNO counter reader, safe `mode=UR` flash wrapper, OS `.board-lock`, `--hw` HIL pytest suite (`8/8` pass), and desktop/webhook notifier.
+  - Host tooling (`host/lockin_host/`): framed serial CLI, UNO counter reader, safe `mode=UR` flash wrapper, OS `.board-lock`, `--hw` HIL pytest suite (`13/13` pass incl. C3 capture), and desktop/webhook notifier.
 
 ---
 
 ## Next Steps
 
 ### 1. Phase 1, Stage C3 — Checksummed Binary Burst Capture & Logic-Analyzer Timing
-- Implement the little-endian versioned capture header (`sizeof(header) % 4 == 0` for 32-bit hardware `CRC->DR` writes; verify hardware CRC output against `crc32_update()` during self-test) + raw `uint32_t` packed payload (`8192` pairs = 32 KB) + zlib CRC-32 trailer (`~CRC->DR`).
-- Stream non-blockingly in `poll()` via `serial_write()` chunks bounded by `serial_tx_free()` (preceded by a text header line in `mode host`, D24/D34).
-- Extend `host/lockin_host/` to trigger burst captures, verify `zlib.crc32`, unpack `CH1`/`CH2`, and validate loopback THD/SNR, DAC-to-ADC delay, and zero inter-channel phase skew.
-- Record the 48 MS/s logic-analyzer timing capture (`PB10` sample/ADC edge, `PA9` ISR busy, `PA2` LPUART1 TX) into `results/phase1/`.
+- **Done (HIL-verified 2026-12-04, `results/phase1/capture/`):** D35 little-endian 60-byte versioned header (`src/lib/capture_frame.c`, host-tested), hardware CRC unit as zlib CRC-32 (`src/bsp/crc_hw.c`, self-test vs `crc32_update()` at boot and via `capture check`), 8192-pair packed payload + `~CRC->DR` trailer, streamed from `capture_poll()` in `serial_tx_free()`-bounded chunks after a `#CAPTURE <n>` line (host mode only, console input held while a frame is in flight).
+- **Done:** `python -m lockin_host capture` + `lockin_host/capture.py` verify `zlib.crc32`, unpack `CH1`/`CH2`, and compute THD/SNR/ENOB, DAC-to-ADC delay and inter-channel skew; `--hw` tests in `host/tests/hw/test_hil_capture.py`. Measured at 1001 Hz: THD ≈ −65.5 dB, SNR ≈ 61.5 dB, delay = 10.0 µs (one sample, DAC DHR→DOR pipeline), skew 1–3 ns.
+- **Open:** record the 48 MS/s logic-analyzer timing capture (`PB10` sample/ADC edge, `PA9` ISR busy, `PA2` LPUART1 TX) into `results/phase1/` (needs a HW-REQUEST for probes).
+- **Open:** account for the measured one-sample DAC→ADC offset in the Phase 2 phase reference (D43 NCO-lead wording); mark D35 *Implemented* in `decisions.md`.
 
 ### 3. Phase 2 — Bit-Exact Q31 Lock-In DSP in Firmware
 

@@ -31,6 +31,7 @@ endif()
 
 # Hardware-free modules: built for both the MCU and the PC.
 set(LIB_SOURCES
+    src/lib/capture_frame.c
     src/lib/cordic_check.c
     src/lib/crc32.c
     src/lib/dac_buf.c
@@ -76,6 +77,7 @@ if(CMAKE_CROSSCOMPILING)
         src/bsp/adc_in.c
         src/bsp/clock.c
         src/bsp/cordic.c
+        src/bsp/crc_hw.c
         src/bsp/dac_out.c
         src/bsp/fault.c
         src/bsp/gpio.c
@@ -83,6 +85,7 @@ if(CMAKE_CROSSCOMPILING)
         src/bsp/serial_port.c
         src/bsp/syscalls.c
         src/bsp/tick.c
+        src/app/capture.c
         src/app/main.c
         src/app/mot.c
         src/app/telemetry.c

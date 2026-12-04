@@ -64,6 +64,19 @@ bool adc_in_running(void);
 /* Coherent snapshot of ISR counters and live ADC min/max/diff statistics. */
 void adc_in_get_stats(adc_in_stats_t *out);
 
+/* Burst capture (D24, D35): after skip_blocks more 64-sample halves, the ISR
+ * copies the next n_words packed CDR words ((ch2 << 16) | ch1) into buf.
+ * n_words must be a multiple of 64. Returns false if sampling is not running
+ * or a capture is already in progress. */
+bool adc_in_capture_arm(uint32_t *buf, uint32_t n_words, uint32_t skip_blocks);
+
+/* True once the armed capture is complete; *phase0 is then the NCO phase of
+ * the DAC code aligned with captured sample 0. */
+bool adc_in_capture_done(uint32_t *phase0);
+
+/* Abort any armed or running capture. */
+void adc_in_capture_cancel(void);
+
 /* Read-only view of the 128-word packed CDR DMA buffer (for diagnostics). */
 const uint32_t *adc_in_buffer(void);
 
