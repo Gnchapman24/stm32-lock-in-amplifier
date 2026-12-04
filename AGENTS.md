@@ -121,7 +121,7 @@ Send a desktop/phone notification via `python -m lockin_host notify "<title>" "<
   the full summary.
 
 Don't notify per PR or per completed block. A `Notification` hook in `.claude/settings.json`
-also pings the phone whenever the session sits at a permission prompt or waits for input.
+also pings the phone whenever the session sits at a permission prompt (not on idle waits).
 
 ## 7. Engineering conventions
 
