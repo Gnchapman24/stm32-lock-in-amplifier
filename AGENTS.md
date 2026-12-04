@@ -28,6 +28,13 @@ The user allows agents to work largely on their own. In exchange:
 - **Open a PR per completed block** (e.g. one roadmap item) into the integration branch,
   with a short summary: what changed, what was verified (host / hardware), what is open.
   Never merge PRs yourself and never enable auto-merge.
+- **Don't wait for merges: stack.** The user merges in batches, not per PR. Branch the next
+  block from the previous unmerged `mfbt-*` branch and target its PR at that branch. State
+  the stack order in each PR description.
+- **Report once a day, not per PR.** Don't ask for review of individual PRs. Send one daily
+  summary: PRs ready to merge (in stack order), what was verified on hardware, decisions or
+  hands-on help needed, anything surprising. Contact the user between summaries only when
+  you are blocked under §3.
 - **Keep CI green.** If a change breaks CI, fixing it comes before new work.
 
 ## 3. Stop and ask the user when
@@ -105,8 +112,16 @@ Safety:  <anything that must not be connected or exceeded>
 Reply:   "done", or the reading you need (e.g. "frequency shown on the counter")
 ```
 
-Send a desktop/push notification via `python -m lockin_host notify "<title>" "<message>"`
-on every `HW-REQUEST` and at the end of a completed work block, since the user may be away.
+Send a desktop/phone notification via `python -m lockin_host notify "<title>" "<message>"`
+(run from `host/`; the phone webhook is set in `.bench.local.toml`) in exactly two cases:
+
+- **You are stopping to wait under §3.** Title `BLOCKED: <reason>`, e.g. `BLOCKED: HW-REQUEST 3`
+  or `BLOCKED: decision D41`. Put the question itself in the message.
+- **The daily summary.** Title `DAILY SUMMARY`; the message is a short digest pointing to
+  the full summary.
+
+Don't notify per PR or per completed block. A `Notification` hook in `.claude/settings.json`
+also pings the phone whenever the session sits at a permission prompt (not on idle waits).
 
 ## 7. Engineering conventions
 
