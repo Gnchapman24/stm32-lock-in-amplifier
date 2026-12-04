@@ -112,8 +112,16 @@ Safety:  <anything that must not be connected or exceeded>
 Reply:   "done", or the reading you need (e.g. "frequency shown on the counter")
 ```
 
-Send a desktop/push notification via `python -m lockin_host notify "<title>" "<message>"`
-on every `HW-REQUEST` and at the end of a completed work block, since the user may be away.
+Send a desktop/phone notification via `python -m lockin_host notify "<title>" "<message>"`
+(run from `host/`; the phone webhook is set in `.bench.local.toml`) in exactly two cases:
+
+- **You are stopping to wait under §3.** Title `BLOCKED: <reason>`, e.g. `BLOCKED: HW-REQUEST 3`
+  or `BLOCKED: decision D41`. Put the question itself in the message.
+- **The daily summary.** Title `DAILY SUMMARY`; the message is a short digest pointing to
+  the full summary.
+
+Don't notify per PR or per completed block. A `Notification` hook in `.claude/settings.json`
+also pings the phone whenever the session sits at a permission prompt or waits for input.
 
 ## 7. Engineering conventions
 

@@ -48,6 +48,16 @@
           }
         ]
       }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python .claude/hooks/notify_waiting.py"
+          }
+        ]
+      }
     ]
   }
 }
