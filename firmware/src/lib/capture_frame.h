@@ -26,7 +26,7 @@
  *     56  u32 reserved     0
  *
  * The size is a multiple of 4 so the MCU can feed header and payload to the
- * hardware CRC unit with 32-bit writes only (RM0440 section 17).
+ * hardware CRC unit with 32-bit writes only (RM0440, CRC calculation unit).
  *
  * capture_tx_* is a hardware-free cursor that walks the frame's segments and
  * hands out the next chunk no bigger than the free space the caller reports,

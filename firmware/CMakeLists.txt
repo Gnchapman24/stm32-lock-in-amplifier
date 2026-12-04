@@ -77,6 +77,7 @@ if(CMAKE_CROSSCOMPILING)
         src/bsp/adc_in.c
         src/bsp/clock.c
         src/bsp/cordic.c
+        src/bsp/crc_hw.c
         src/bsp/dac_out.c
         src/bsp/fault.c
         src/bsp/gpio.c
@@ -84,6 +85,7 @@ if(CMAKE_CROSSCOMPILING)
         src/bsp/serial_port.c
         src/bsp/syscalls.c
         src/bsp/tick.c
+        src/app/capture.c
         src/app/main.c
         src/app/mot.c
         src/app/telemetry.c

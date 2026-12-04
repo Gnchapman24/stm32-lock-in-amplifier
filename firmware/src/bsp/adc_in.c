@@ -47,6 +47,16 @@ static volatile uint16_t s_max_ch_diff;
 static volatile uint16_t s_last_ch1;
 static volatile uint16_t s_last_ch2;
 
+/* Burst capture state: written by the main loop only while s_cap_armed is
+ * false, then owned by the ISR until it sets s_cap_done. */
+static uint32_t         *s_cap_buf;
+static uint32_t          s_cap_len;
+static volatile uint32_t s_cap_pos;
+static volatile uint32_t s_cap_skip;
+static volatile uint32_t s_cap_phase0;
+static volatile bool     s_cap_armed;
+static volatile bool     s_cap_done;
+
 static void delay_us(uint32_t us)
 {
     uint32_t wait_cyc = us * (SystemCoreClock / 1000000u);
@@ -160,7 +170,8 @@ void adc_in_stop(void)
     NVIC_ClearPendingIRQ(ADC_DMA_IRQn);
 
     dac_out_stop();
-    s_running = false;
+    s_running   = false;
+    s_cap_armed = false;
 }
 
 bool adc_in_start(uint32_t delta, int32_t amp)
@@ -249,6 +260,40 @@ bool adc_in_start(uint32_t delta, int32_t amp)
 bool adc_in_running(void)
 {
     return s_running;
+}
+
+bool adc_in_capture_arm(uint32_t *buf, uint32_t n_words, uint32_t skip_blocks)
+{
+    if (!s_running || s_cap_armed || buf == NULL || n_words == 0u
+        || (n_words % DAC_BLOCK_LEN) != 0u) {
+        return false;
+    }
+    s_cap_buf  = buf;
+    s_cap_len  = n_words;
+    s_cap_pos  = 0u;
+    s_cap_skip = skip_blocks;
+    s_cap_done = false;
+    __DMB();
+    s_cap_armed = true;                         /* hand over to the ISR */
+    return true;
+}
+
+bool adc_in_capture_done(uint32_t *phase0)
+{
+    if (!s_cap_done) {
+        return false;
+    }
+    __DMB();
+    if (phase0 != NULL) {
+        *phase0 = s_cap_phase0;
+    }
+    return true;
+}
+
+void adc_in_capture_cancel(void)
+{
+    s_cap_armed = false;
+    s_cap_done  = false;
 }
 
 const uint32_t *adc_in_buffer(void)
@@ -371,6 +416,29 @@ void DMA1_Channel1_IRQHandler(void)
     s_max_ch_diff = max_diff;
     s_last_ch1    = ch1;
     s_last_ch2    = ch2;
+
+    /* Burst capture: copy this half once the settle blocks have passed. The
+     * first sample of this half is ADC sample s_blocks * B, aligned with the
+     * DAC code at NCO phase s_blocks * B * delta (D35, D43). */
+    if (s_cap_armed) {
+        if (s_cap_skip != 0u) {
+            s_cap_skip--;
+        } else {
+            uint32_t pos = s_cap_pos;
+            if (pos == 0u) {
+                s_cap_phase0 = s_blocks * (uint32_t)DAC_BLOCK_LEN * delta;
+            }
+            for (size_t i = 0u; i < DAC_BLOCK_LEN; i++) {
+                s_cap_buf[pos + i] = s_adc_buf[base + i];
+            }
+            pos += DAC_BLOCK_LEN;
+            s_cap_pos = pos;
+            if (pos >= s_cap_len) {
+                s_cap_armed = false;
+                s_cap_done  = true;
+            }
+        }
+    }
     s_blocks++;
 
     /* D23 check 3: exit CNDTR position on ADC1, ADC2, and DAC circular DMA channels. */

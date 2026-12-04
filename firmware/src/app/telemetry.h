@@ -20,7 +20,7 @@
  *             sent exactly as written, events and the stream are off, and the
  *             output of every command line ends with a line "#END". The host
  *             script sends "mode host" first, then reads replies up to "#END".
- *    Binary data never goes through tlm_printf; see capture (later stage).
+ *    Binary data never goes through tlm_printf; see capture.c.
  *
  *  Threading: everything here is for the MAIN LOOP only (not for ISRs).
  *
@@ -74,6 +74,10 @@ void tlm_stream(bool on);
 /* Console (false) or host (true) mode; see above. Also the "mode" command. */
 void tlm_set_host_mode(bool on);
 bool tlm_host_mode(void);
+
+/* Hold input: while on, no command runs, so no text can interleave with a
+ * binary frame another device is streaming (D34). Input waits in the RX ring. */
+void tlm_hold_input(bool on);
 
 int  tlm_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 int  tlm_event (const char *fmt, ...) __attribute__((format(printf, 1, 2)));
