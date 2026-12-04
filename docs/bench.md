@@ -13,6 +13,10 @@ a `HW-REQUEST` (`AGENTS.md §6`) before an agent assumes it is connected.
 | `PA1` | `A1` / CN7-30 | `ADC2_IN2` CH2 loopback (D26, D39) | via 1.1 kΩ from `PA4` | `PA4 (A2)` | **Must remain analog input** — never configure as push-pull output while wired to `PA4`. Not 5 V-tolerant (`TT_a`). |
 | `PB10` | `D6` | `TIM2_CH3` 100 kHz sample clock (D27, D43) | 1.5 kΩ | Arduino UNO `D5` (`T1`) | STM32 AF1 output (3.3 V) → UNO `D5` input (`pinMode(5, INPUT)`). UNO must never drive `D5` as an output. |
 | `GND` | `GND` | Common ground reference | direct | Arduino UNO `GND` | Required whenever the UNO counter is connected. |
+| `PB10` | `D6` | `TIM2_CH3` sample clock (D27) | none (LA input) | Logic analyzer `CH0` (user's bench setup, 2026-12-04) | LA input is high-impedance; shares the node with the UNO counter. |
+| `PA9` | `D8` / CN10-21 | `DBG_ISR`, high while DMA ISR runs (D28) | none (LA input) | Logic analyzer `CH1` (user's bench setup) | Firmware push-pull output into a high-impedance LA input. Driving it is safe only while nothing else is connected. |
+| `PA10` | `D2` / CN10-33 | `DBG_AUX`, LPUART1 TX busy (D28) | none (LA input) | Logic analyzer `CH2` (user's bench setup) | Same as `PA9`. |
+| `GND` | `GND` | Common ground reference | direct | Logic analyzer `GND` | Required whenever the LA is connected. |
 
 ### Why the series resistors are required
 - **Loopback (`PA4 → 1.1 kΩ → PA0 & PA1`):** Limits fault current to ≤ 3.0 mA if a
@@ -25,7 +29,9 @@ a `HW-REQUEST` (`AGENTS.md §6`) before an agent assumes it is connected.
   1.5 kΩ series resistor protects both MCUs against accidental output contention or
   back-powering if the Nucleo is unpowered while the UNO is plugged in.
 
-## 2. Unwired debug pins (probe on demand via `HW-REQUEST`)
+## 2. Debug pins
+
+`PA9` and `PA10` are on the standing logic-analyzer wiring above (fx2lafw clone at 0925:3881, used with sigrok-cli; see `results/phase1/README.md`).
 
 | STM32 pin | Arduino header | Function (Decision) | Notes |
 |---|---|---|---|
