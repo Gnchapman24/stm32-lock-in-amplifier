@@ -18,6 +18,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "lockin.h"
+
 typedef struct {
     bool     running;
     uint32_t delta;
@@ -76,6 +78,31 @@ bool adc_in_capture_done(uint32_t *phase0);
 
 /* Abort any armed or running capture. */
 void adc_in_capture_cancel(void);
+
+/* ---- lock-in (Phase 2.2) --------------------------------------------- */
+
+/* Set the lock-in configuration used by the next adc_in_start() (its delta
+ * field is replaced by the start delta). Only while stopped; false otherwise.
+ * If the configuration is invalid at start, sampling runs without lock-in. */
+bool adc_in_lockin_set(const lockin_cfg_t *cfg);
+
+/* Current configuration and whether the lock-in is running. */
+void adc_in_lockin_get(lockin_cfg_t *cfg, bool *active);
+
+/* Latest (X1, Y1, X2, Y2) snapshot, lock-free (D16). */
+bool adc_in_lockin_read(lockin_snap_val_t *out);
+
+/* One block of the ISR's demodulation reference, for the D12 CORDIC check. */
+typedef struct {
+    uint32_t n0;                      /* absolute ADC sample index of element 0 */
+    uint32_t phase[64];               /* fundamental reference phase (lagged) */
+    int32_t  sin_q31[64];             /* CORDIC sin(harm * phase) */
+    int32_t  cos_q31[64];             /* CORDIC cos(harm * phase) */
+} adc_in_ref_block_t;
+
+/* Latch the reference of the next processed block; poll adc_in_ref_done(). */
+bool adc_in_ref_arm(void);
+bool adc_in_ref_done(adc_in_ref_block_t *out);
 
 /* Read-only view of the 128-word packed CDR DMA buffer (for diagnostics). */
 const uint32_t *adc_in_buffer(void);

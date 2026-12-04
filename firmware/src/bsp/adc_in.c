@@ -3,10 +3,13 @@
  */
 #include "adc_in.h"
 #include "board.h"
+#include "cordic.h"
 #include "dac_buf.h"
 #include "dac_map.h"
 #include "dac_out.h"
 #include "dma_check.h"
+#include "lockin.h"
+#include "nco.h"
 #include "sample_clock.h"
 #include "tick.h"
 #include "stm32g4xx_ll_adc.h"
@@ -56,6 +59,26 @@ static volatile uint32_t s_cap_skip;
 static volatile uint32_t s_cap_phase0;
 static volatile bool     s_cap_armed;
 static volatile bool     s_cap_done;
+
+/* Lock-in (Phase 2.2, D3, D16, D42, D43). The configuration is written by the
+ * main loop only while sampling is stopped; the engine state is ISR-owned. */
+static lockin_cfg_t      s_lk_cfg = {
+    .delta = 0u, .harm = 1u, .m = 16u, .sync = false,
+    .alpha = 34086321, .order = 2u, .lag = 1u,        /* tau = 10 ms at M = 16 */
+};
+static lockin_t          s_lk;
+static lockin_snap_t     s_lk_snap;
+static uint32_t          s_lk_gen;
+static volatile bool     s_lk_on;
+static volatile uint32_t s_ref_phase;        /* fundamental ref phase of the next ADC sample */
+static uint32_t          s_ref_p[DAC_BLOCK_LEN];
+static int32_t           s_ref_sin[DAC_BLOCK_LEN];
+static int32_t           s_ref_cos[DAC_BLOCK_LEN];
+
+/* One-block reference latch for the D12 CORDIC check (ref? command). */
+static adc_in_ref_block_t s_ref_latch;
+static volatile bool      s_ref_armed;
+static volatile bool      s_ref_done;
 
 static void delay_us(uint32_t us)
 {
@@ -192,6 +215,16 @@ bool adc_in_start(uint32_t delta, int32_t amp)
     s_amp       = amp;
     s_dac_phase = (uint32_t)(DAC_BUF_LEN * delta);          /* phase_adc(0) + 2B*delta */
 
+    /* Lock-in: ADC sample n sees DAC code n - 1 (C3, results/phase1/capture/),
+     * so the demodulation reference lags the DAC NCO by lag samples (D43 note
+     * 2026-12-04): ref_phase(n) = (n - lag) * delta. */
+    s_lk_cfg.delta = delta;
+    s_lk_on        = lockin_init(&s_lk, &s_lk_cfg);
+    s_ref_phase    = (uint32_t)(0u - s_lk_cfg.lag * delta);
+    s_ref_armed    = false;
+    s_ref_done     = false;
+    lockin_snap_reset(&s_lk_snap, ++s_lk_gen);
+
     dma_alt_init(&s_alt);
     s_blocks       = 0u;
     s_alt_err      = 0u;
@@ -299,6 +332,53 @@ void adc_in_capture_cancel(void)
 const uint32_t *adc_in_buffer(void)
 {
     return s_adc_buf;
+}
+
+bool adc_in_lockin_set(const lockin_cfg_t *cfg)
+{
+    if (s_running || cfg == NULL) {
+        return false;
+    }
+    s_lk_cfg = *cfg;
+    return true;
+}
+
+void adc_in_lockin_get(lockin_cfg_t *cfg, bool *active)
+{
+    if (cfg != NULL) {
+        *cfg = s_lk_cfg;
+    }
+    if (active != NULL) {
+        *active = s_running && s_lk_on;
+    }
+}
+
+bool adc_in_lockin_read(lockin_snap_val_t *out)
+{
+    return lockin_snap_read(&s_lk_snap, out, 8u);
+}
+
+bool adc_in_ref_arm(void)
+{
+    if (!s_running || !s_lk_on) {
+        return false;
+    }
+    s_ref_done = false;
+    __DMB();
+    s_ref_armed = true;
+    return true;
+}
+
+bool adc_in_ref_done(adc_in_ref_block_t *out)
+{
+    if (!s_ref_done) {
+        return false;
+    }
+    __DMB();
+    if (out != NULL) {
+        *out = s_ref_latch;
+    }
+    return true;
 }
 
 void adc_in_get_stats(adc_in_stats_t *out)
@@ -437,6 +517,33 @@ void DMA1_Channel1_IRQHandler(void)
                 s_cap_armed = false;
                 s_cap_done  = true;
             }
+        }
+    }
+
+    /* Lock-in on both channels against the shared CORDIC reference
+     * sin/cos(k * ref_phase) (D3, D42): one CORDIC call per sample. */
+    if (s_lk_on) {
+        uint32_t p = s_ref_phase;
+        const uint32_t k = s_lk.cfg.harm;
+        for (size_t i = 0u; i < DAC_BLOCK_LEN; i++) {
+            s_ref_p[i] = p;
+            cordic_sincos(nco_to_cordic_angle(nco_harmonic(p, k)), &s_ref_sin[i], &s_ref_cos[i]);
+            p += delta;
+        }
+        s_ref_phase = p;
+        if (lockin_process(&s_lk, &s_adc1_buf[base], &s_adc2_buf[base],
+                           s_ref_p, s_ref_sin, s_ref_cos, DAC_BLOCK_LEN) != 0u) {
+            lockin_snap_write(&s_lk_snap, s_lk.out, s_lk.n_out);
+        }
+        if (s_ref_armed) {
+            s_ref_latch.n0 = s_blocks * (uint32_t)DAC_BLOCK_LEN;
+            for (size_t i = 0u; i < DAC_BLOCK_LEN; i++) {
+                s_ref_latch.phase[i] = s_ref_p[i];
+                s_ref_latch.sin_q31[i] = s_ref_sin[i];
+                s_ref_latch.cos_q31[i] = s_ref_cos[i];
+            }
+            s_ref_armed = false;
+            s_ref_done  = true;
         }
     }
     s_blocks++;

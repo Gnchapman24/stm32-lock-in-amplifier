@@ -89,6 +89,7 @@ if(CMAKE_CROSSCOMPILING)
         src/bsp/syscalls.c
         src/bsp/tick.c
         src/app/capture.c
+        src/app/lockin_app.c
         src/app/main.c
         src/app/mot.c
         src/app/telemetry.c
@@ -103,7 +104,7 @@ if(CMAKE_CROSSCOMPILING)
         LOCKIN_USE_HSE=$<BOOL:${LOCKIN_USE_HSE}>
         LOCKIN_NO_PLL=$<BOOL:${LOCKIN_NO_PLL}>
     )
-    target_link_libraries(lockin PRIVATE vendor)
+    target_link_libraries(lockin PRIVATE vendor m)   # libm: hypotf/atan2f in meas.c (D42)
     target_link_options(lockin PRIVATE
         -T${LINKER_SCRIPT}
         -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/lockin.map
