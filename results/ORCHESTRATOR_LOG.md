@@ -35,3 +35,5 @@ Read first on every wakeup. Newest entries at the bottom.
 - **Needs you:** Phase 3 (analog front-end) is hands-on, so the loop stopped. HW-REQUEST 1 (logic-analyzer probes PB10/PA9/PA2) is still open.
 - **Surprising:** ISR load is 17 % by default and 41 % worst case (M=1, 4 poles, harm 4); no ISR budget exists in the decisions. Sync-filter ISR time not measured on its own.
 - 2026-12-04: PA2 is not on any header with SB17/SB23 ON (UM2505 Tables 11, 16); per user, DBG_AUX (PA10) now marks LPUART1 TX busy (serial_write -> TC). Target build clean, ctest 14/14, HIL 33/33. HW-REQUEST 1 rewritten with exact pins.
+- 2026-12-04 evening: C3 LA timing done (PR #20, on #19): ISR every 640 us, 103 us typ / 109 us max, latency 2.96 us, duty 16 %; HIL 33/33. Capture method: 48 MS/s bursts + 24 MS/s continuous (user-approved). PR #19 (PA10 TX marker) was opened outside this loop; user to review. PR #21: ST-LINK port lookup falls back to the single ST-LINK when Windows hides its serial; HIL 33/33 incl. flash via probe serial.
+- **Stack (merge order):** #15 -> #16 -> #17 -> #18 -> #19 -> #20 -> #21. Next: Phase 3 needs the user (hands-on).
