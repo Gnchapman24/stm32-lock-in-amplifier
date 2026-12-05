@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 from typing import Iterable
 
@@ -60,6 +61,16 @@ def find_stlink_port(
             return matched[0].device
         if len(matched) > 1:
             raise PortNotFoundError(f"Multiple ST-LINK ports match serial {serial_number}")
+        # Windows sometimes reports the VCP interface's device-instance ID instead of
+        # the probe serial (seen after re-enumeration via USB hubs). With exactly one
+        # ST-LINK attached the match is unambiguous, so fall back to it.
+        if len(stlinks) == 1:
+            print(
+                f"warning: ST-LINK serial not reported by OS for {stlinks[0].device}; "
+                "using the only ST-LINK attached",
+                file=sys.stderr,
+            )
+            return stlinks[0].device
         raise PortNotFoundError(f"No ST-LINK port found with serial {serial_number}")
 
     if len(stlinks) == 1:
